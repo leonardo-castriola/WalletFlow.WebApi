@@ -111,6 +111,7 @@ flowchart LR
 ## Pré-requisitos
 
 - .NET SDK 10.0.400 (a versão está fixada em `global.json`)
+- Docker / Docker Desktop (opcional, para execução em container único ou via Docker Compose)
 - Visual Studio com suporte ao .NET 10 (opcional)
 - Git
 
@@ -315,9 +316,30 @@ dotnet test WalletFlow.WebApi.slnx
 
 ## Implantação com Docker
 
-A solução inclui Dockerfiles para a API e o Blazor, um `docker-compose.yml` com Caddy como proxy HTTPS, verificações de saúde e volumes persistentes, além de uma rotina de backup SQLite criptografado. Antes da implantação:
+A solução oferece duas formas de execução com Docker: um **container único (`Dockerfile` na raiz)** voltado para demonstração e avaliação rápida, e uma **orquestração multi-container (`docker-compose.yml`)** com Caddy HTTPS, verificações de saúde e backups SQLite criptografados.
 
-1. Configure os registros DNS de `BLAZOR_DOMAIN` e `API_DOMAIN` para apontarem ao servidor. Libere as portas 80 e 443 para que o Caddy emita e renove os certificados TLS.
+### Execução rápida em container único (demonstração e avaliação)
+
+O `Dockerfile` na raiz da solução compila e executa **API + Blazor + SQLite + Swagger** juntos em um único container (orquestrado por `scripts/docker-allinone-entrypoint.sh`), sem necessidade de criar `.env` manualmente:
+
+```bash
+docker build -t walletflow .
+docker run -d --name walletflow -p 5087:5087 -p 5250:5250 -v walletflow-demo-data:/data walletflow
+```
+
+Ao iniciar, o container gera e persiste automaticamente chaves aleatórias de JWT e API no volume `/data`, aplica as migrações SQLite na API (`5250`), aguarda `/health` ficar saudável e sobe o Blazor (`5087`) já conectado à API:
+
+- **Interface Blazor:** [http://localhost:5087](http://localhost:5087)
+- **Swagger da API:** [http://localhost:5250/swagger](http://localhost:5250/swagger)
+- **Health checks:** [http://localhost:5087/health](http://localhost:5087/health) e [http://localhost:5250/health](http://localhost:5250/health)
+
+Por padrão, a imagem all-in-one roda com `ASPNETCORE_ENVIRONMENT=Development` e `Identity__RequireConfirmedEmail=false` para permitir cadastro e login imediatos durante a avaliação, mantendo usuário não-root (`$APP_UID`) e `HEALTHCHECK` para ambos os serviços.
+
+### Orquestração completa com Docker Compose
+
+A solução também inclui Dockerfiles dedicados (`WalletFlow/Dockerfile` e `WalletFlow.Blazor/Dockerfile`), um `docker-compose.yml` com Caddy como proxy HTTPS, verificações de saúde, volumes persistentes e rotina de backup SQLite criptografado. Antes da implantação:
+
+1. Configure os registros DNS de `BLAZOR_DOMAIN` e `API_DOMAIN` para apontarem ao servidor (ou utilize domínios locais para avaliação). Libere as portas 80 e 443 para que o Caddy emita e renove os certificados TLS.
 2. Copie `.env.example` para `.env` e substitua todos os exemplos por domínios e credenciais reais. Gere valores fortes e distintos para as chaves de API, assinatura JWT e criptografia de backups; use os mesmos valores de API/JWT no host Blazor e na API. Não versione nem compartilhe o `.env`.
 3. Configure SMTP para confirmação de cadastro, recuperação de senha, extratos e alertas. Se os backups precisarem ficar fora do servidor, configure `BACKUP_OFFSITE_PATH` para um armazenamento externo montado ou implemente `BACKUP_OFFSITE_CMD`; o valor padrão cria uma pasta local e não é uma cópia externa.
 4. Execute a validação de configuração e inicie os serviços:
@@ -328,7 +350,15 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-No PowerShell, a cópia pode ser feita com `Copy-Item .env.example .env`; o script de pré-validação deve ser executado em um ambiente com shell compatível. O serviço `walletflow-pre-migrate-backup` cria um backup antes da primeira migração quando já existe um banco. A API aplica as migrações; o Blazor aguarda a API saudável. Os endpoints `/health` são usados pelo Compose para verificar os serviços.
+No PowerShell, a cópia pode ser feita com `Copy-Item .env.example .env`; o script de pré-validação deve ser executado em um ambiente com shell compatível. O serviço `walletflow-pre-migrate-backup` é uma tarefa pontual (`restart: "no"`) que garante as permissões do volume `/data`, cria um backup criptografado antes da migração quando já existe um banco e encerra com código `0`. A API aplica as migrações; o Blazor aguarda a API saudável. Os endpoints `/health` são usados pelo Compose para verificar os serviços.
+
+Para facilitar a demonstração e o acesso direto no Docker Desktop (coluna **Port(s)**), o Compose publica por padrão:
+
+| Serviço | Porta no host | Porta no container | Acesso |
+| --- | :---: | :---: | --- |
+| `walletflow-blazor` | `5087` (`BLAZOR_HOST_PORT`) | `8080` | [http://localhost:5087](http://localhost:5087) |
+| `walletflow-api` | `5250` (`API_HOST_PORT`) | `8080` | [http://localhost:5250/swagger](http://localhost:5250/swagger) (desative em produção com `SWAGGER_ENABLED=false`) |
+| `walletflow-proxy` | `80`, `443` | `80`, `443` | `https://<BLAZOR_DOMAIN>` e `https://<API_DOMAIN>` |
 
 O banco e as chaves de Data Protection ficam no volume Docker `walletflow-data`; os backups periódicos são criptografados e mantidos conforme `BACKUP_RETENTION_DAYS`. Preserve as chaves de criptografia e mantenha cópias de backup acessíveis antes de atualizar. O pipeline `.github/workflows/ci.yml` valida restauração, auditoria de dependências, compilação, testes e configuração do Compose; a validação de configuração não substitui um teste de build e implantação no servidor de destino.
 
