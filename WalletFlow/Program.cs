@@ -113,8 +113,9 @@ app.UseForwardedHeaders();
 // Tratamento global de exceções
 app.UseMiddleware<GlobalExceptionMiddleware>();
 
-// Swagger somente em Development
-if (app.Environment.IsDevelopment())
+// Swagger habilitado por padrão em Development, ou explicitamente via Swagger:Enabled (ex.: demonstração em Docker)
+var swaggerEnabled = app.Configuration.GetValue("Swagger:Enabled", app.Environment.IsDevelopment());
+if (swaggerEnabled)
 {
     app.UseSwagger();
     app.UseSwaggerUI(c => c.RoutePrefix = "swagger");
@@ -146,7 +147,13 @@ app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
 
-// Health check e Controllers
+// Health check, redirecionamento opcional para o Swagger e Controllers
+if (swaggerEnabled)
+{
+    app.MapGet("/", () => Results.Redirect("/swagger"))
+        .AllowAnonymous()
+        .ExcludeFromDescription();
+}
 app.MapHealthChecks("/health").AllowAnonymous();
 app.MapControllers();
 

@@ -39,7 +39,7 @@ services:
       BACKUP_ENCRYPTION_KEY: "${BACKUP_ENCRYPTION_KEY:?Defina BACKUP_ENCRYPTION_KEY no arquivo .env}"
       BACKUP_RETENTION_DAYS: "${BACKUP_RETENTION_DAYS:-30}"
     volumes:
-      - walletflow-data:/data:ro
+      - walletflow-data:/data
       - ${BACKUP_HOST_PATH:-./backups}:/backups
       - ${BACKUP_OFFSITE_PATH:-./backups-offsite}:/backups-offsite
       - ./scripts:/scripts:ro
@@ -48,7 +48,10 @@ services:
       - -c
       - |
         apk add --no-cache sqlite tar openssl coreutils >/dev/null &&
-        /bin/sh /scripts/backup-sqlite.sh --pre-migrate
+        mkdir -p /data/dpkeys &&
+        chown -R 1654:1654 /data &&
+        /bin/sh /scripts/backup-sqlite.sh --pre-migrate &&
+        chown -R 1654:1654 /data
     networks:
       - walletflow-net
 
@@ -61,6 +64,8 @@ services:
     depends_on:
       walletflow-pre-migrate-backup:
         condition: service_completed_successfully
+    ports:
+      - "${API_HOST_PORT:-5250}:8080"
     expose:
       - "8080"
     environment:
@@ -83,7 +88,8 @@ services:
       Reports__Monthly__Enabled: "${REPORTS_MONTHLY_ENABLED:-true}"
       Reports__Monthly__TimeZoneId: "${TIMEZONE_ID:-America/Sao_Paulo}"
       Filters__TimeZoneId: "${TIMEZONE_ID:-America/Sao_Paulo}"
-      AllowedHosts: "${API_DOMAIN:?Defina API_DOMAIN no arquivo .env}"
+      AllowedHosts: "${API_DOMAIN:?Defina API_DOMAIN no arquivo .env};127.0.0.1;localhost"
+      Swagger__Enabled: "${SWAGGER_ENABLED:-true}"
     volumes:
       - walletflow-data:/data
       - ${BACKUP_HOST_PATH:-./backups}:/backups
@@ -104,6 +110,8 @@ services:
     depends_on:
       walletflow-api:
         condition: service_healthy
+    ports:
+      - "${BLAZOR_HOST_PORT:-5087}:8080"
     expose:
       - "8080"
     environment:
@@ -126,7 +134,10 @@ services:
       Email__Smtp__Password: "${EMAIL_SMTP_PASSWORD:?Defina EMAIL_SMTP_PASSWORD no arquivo .env}"
       Email__Smtp__From: "${EMAIL_SMTP_FROM:?Defina EMAIL_SMTP_FROM no arquivo .env}"
       Filters__TimeZoneId: "${TIMEZONE_ID:-America/Sao_Paulo}"
-      AllowedHosts: "${BLAZOR_DOMAIN:?Defina BLAZOR_DOMAIN no arquivo .env}"
+      AllowedHosts: "${BLAZOR_DOMAIN:?Defina BLAZOR_DOMAIN no arquivo .env};127.0.0.1;localhost"
+      SSL_CERT_FILE: "${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}"
+    extra_hosts:
+      - "${API_DOMAIN:?Defina API_DOMAIN no arquivo .env}:172.28.0.10"
     volumes:
       - walletflow-data:/data
     networks:
