@@ -352,13 +352,17 @@ docker compose up -d --build
 
 No PowerShell, a cópia pode ser feita com `Copy-Item .env.example .env`; o script de pré-validação deve ser executado em um ambiente com shell compatível. O serviço `walletflow-pre-migrate-backup` é uma tarefa pontual (`restart: "no"`) que garante as permissões do volume `/data`, cria um backup criptografado antes da migração quando já existe um banco e encerra com código `0`. A API aplica as migrações; o Blazor aguarda a API saudável. Os endpoints `/health` são usados pelo Compose para verificar os serviços.
 
-Para facilitar a demonstração e o acesso direto no Docker Desktop (coluna **Port(s)**), o Compose publica por padrão:
+Em produção, `docker-compose.yml` publica **apenas** as portas `80` e `443` no `walletflow-proxy` (Caddy) e mantém o Swagger desativado por padrão (`SWAGGER_ENABLED=false`). Para demonstração local com portas clicáveis na coluna **Port(s)** do Docker Desktop (restritas a `127.0.0.1`) e Swagger habilitado, utilize a sobreposição `docker-compose.demo.yml`:
 
-| Serviço | Porta no host | Porta no container | Acesso |
-| --- | :---: | :---: | --- |
-| `walletflow-blazor` | `5087` (`BLAZOR_HOST_PORT`) | `8080` | [http://localhost:5087](http://localhost:5087) |
-| `walletflow-api` | `5250` (`API_HOST_PORT`) | `8080` | [http://localhost:5250/swagger](http://localhost:5250/swagger) (desative em produção com `SWAGGER_ENABLED=false`) |
-| `walletflow-proxy` | `80`, `443` | `80`, `443` | `https://<BLAZOR_DOMAIN>` e `https://<API_DOMAIN>` |
+```bash
+docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --build
+```
+
+| Serviço | Produção (`docker-compose.yml`) | Demonstração (`+ docker-compose.demo.yml`) |
+| --- | --- | --- |
+| `walletflow-proxy` | Portas `80` e `443` (HTTPS) | Portas `80` e `443` (HTTPS local) |
+| `walletflow-blazor` | Apenas rede interna (`8080`) | `127.0.0.1:5087` → [http://localhost:5087](http://localhost:5087) |
+| `walletflow-api` | Apenas rede interna (`8080`), Swagger desligado | `127.0.0.1:5250` → [http://localhost:5250/swagger](http://localhost:5250/swagger) |
 
 O banco e as chaves de Data Protection ficam no volume Docker `walletflow-data`; os backups periódicos são criptografados e mantidos conforme `BACKUP_RETENTION_DAYS`. Preserve as chaves de criptografia e mantenha cópias de backup acessíveis antes de atualizar. O pipeline `.github/workflows/ci.yml` valida restauração, auditoria de dependências, compilação, testes e configuração do Compose; a validação de configuração não substitui um teste de build e implantação no servidor de destino.
 
