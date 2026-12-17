@@ -64,8 +64,6 @@ services:
     depends_on:
       walletflow-pre-migrate-backup:
         condition: service_completed_successfully
-    ports:
-      - "${API_HOST_PORT:-5250}:8080"
     expose:
       - "8080"
     environment:
@@ -88,8 +86,8 @@ services:
       Reports__Monthly__Enabled: "${REPORTS_MONTHLY_ENABLED:-true}"
       Reports__Monthly__TimeZoneId: "${TIMEZONE_ID:-America/Sao_Paulo}"
       Filters__TimeZoneId: "${TIMEZONE_ID:-America/Sao_Paulo}"
-      AllowedHosts: "${API_DOMAIN:?Defina API_DOMAIN no arquivo .env};127.0.0.1;localhost"
-      Swagger__Enabled: "${SWAGGER_ENABLED:-true}"
+      AllowedHosts: "${API_DOMAIN:?Defina API_DOMAIN no arquivo .env};127.0.0.1"
+      Swagger__Enabled: "${SWAGGER_ENABLED:-false}"
     volumes:
       - walletflow-data:/data
       - ${BACKUP_HOST_PATH:-./backups}:/backups
@@ -110,8 +108,6 @@ services:
     depends_on:
       walletflow-api:
         condition: service_healthy
-    ports:
-      - "${BLAZOR_HOST_PORT:-5087}:8080"
     expose:
       - "8080"
     environment:
@@ -134,7 +130,7 @@ services:
       Email__Smtp__Password: "${EMAIL_SMTP_PASSWORD:?Defina EMAIL_SMTP_PASSWORD no arquivo .env}"
       Email__Smtp__From: "${EMAIL_SMTP_FROM:?Defina EMAIL_SMTP_FROM no arquivo .env}"
       Filters__TimeZoneId: "${TIMEZONE_ID:-America/Sao_Paulo}"
-      AllowedHosts: "${BLAZOR_DOMAIN:?Defina BLAZOR_DOMAIN no arquivo .env};127.0.0.1;localhost"
+      AllowedHosts: "${BLAZOR_DOMAIN:?Defina BLAZOR_DOMAIN no arquivo .env};127.0.0.1"
       SSL_CERT_FILE: "${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}"
     extra_hosts:
       - "${API_DOMAIN:?Defina API_DOMAIN no arquivo .env}:172.28.0.10"

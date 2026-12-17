@@ -1,0 +1,17 @@
+# Sobreposicao opcional para demonstracao e avaliacao local via Docker Desktop.
+# NAO utilize este arquivo em producao publica (ele publica portas HTTP diretas e ativa o Swagger).
+# Uso: docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --build
+
+services:
+  walletflow-api:
+    ports:
+      - "127.0.0.1:${API_HOST_PORT:-5250}:8080"
+    environment:
+      AllowedHosts: "${API_DOMAIN:?Defina API_DOMAIN no arquivo .env};127.0.0.1;localhost"
+      Swagger__Enabled: "${SWAGGER_ENABLED:-true}"
+
+  walletflow-blazor:
+    ports:
+      - "127.0.0.1:${BLAZOR_HOST_PORT:-5087}:8080"
+    environment:
+      AllowedHosts: "${BLAZOR_DOMAIN:?Defina BLAZOR_DOMAIN no arquivo .env};127.0.0.1;localhost"
