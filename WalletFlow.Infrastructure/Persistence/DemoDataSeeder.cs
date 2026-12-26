@@ -76,7 +76,7 @@ public static class DemoDataSeeder
                 LockoutEnabled = true,
                 SecurityStamp = Guid.NewGuid().ToString("N"),
                 ConcurrencyStamp = Guid.NewGuid().ToString("N"),
-                NomeCompleto = "Leonardo Demo",
+                NomeCompleto = "Visitante",
                 Genero = "Masculino",
                 Cpf = "52998224725",
                 EnderecoCep = "20040002",
@@ -92,6 +92,11 @@ public static class DemoDataSeeder
             user.PasswordHash = hasher.HashPassword(user, password);
 
             dbContext.Users.Add(user);
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        else if (string.Equals(user.NomeCompleto, "Leonardo Demo", StringComparison.OrdinalIgnoreCase))
+        {
+            user.NomeCompleto = "Visitante";
             await dbContext.SaveChangesAsync(cancellationToken);
         }
 

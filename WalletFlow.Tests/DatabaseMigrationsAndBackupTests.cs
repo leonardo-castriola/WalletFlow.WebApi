@@ -288,7 +288,7 @@ public sealed class DatabaseMigrationsAndBackupTests
 
         var usuario = await context.Users.SingleAsync(u => u.Email == DemoDataSeeder.DefaultEmail);
         Assert.True(usuario.EmailConfirmed);
-        Assert.False(string.IsNullOrWhiteSpace(usuario.NomeCompleto));
+        Assert.Equal("Visitante", usuario.NomeCompleto);
         Assert.Equal("52998224725", usuario.Cpf);
         var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<WalletUser>();
         Assert.Equal(
