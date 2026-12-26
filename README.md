@@ -3,16 +3,25 @@
 ![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)
 ![C#](https://img.shields.io/badge/Language-C%23-239120?logo=csharp&logoColor=white)
 ![Blazor](https://img.shields.io/badge/Frontend-Blazor-512BD4?logo=blazor&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?logo=postgresql&logoColor=white)
 ![SQLite](https://img.shields.io/badge/Database-SQLite-003B57?logo=sqlite&logoColor=white)
 ![xUnit](https://img.shields.io/badge/Tests-xUnit-512BD4)
 [![CI](https://img.shields.io/github/actions/workflow/status/leonardo-castriola/WalletFlow.WebApi/ci.yml?label=CI&logo=githubactions&logoColor=white)](https://github.com/leonardo-castriola/WalletFlow.WebApi/actions/workflows/ci.yml)
+[![Demo ao vivo](https://img.shields.io/badge/Demo-Online%20no%20Render-46E3B7?logo=render&logoColor=black)](https://walletflow-36zx.onrender.com/)
 [![Licença: Proprietária (Portfólio)](https://img.shields.io/badge/License-Proprietary%20(Portfolio)-informational)](LICENSE)
 
 > Aplicação de controle financeiro com API REST e interface Blazor para registrar receitas e despesas, consultar o extrato e acompanhar o saldo da carteira.
 
+## Demonstração ao vivo
+
+- **Aplicação online:** <https://walletflow-36zx.onrender.com/>
+- **Hospedagem:** Render (container Docker) + **Neon Postgres** (dados persistentes).
+- No plano gratuito do Render, a primeira abertura após 15 minutos de inatividade pode levar ~30–50 segundos; o selo no login muda automaticamente de **"Acordando serviços..."** para **"Sistema Pronto"** assim que API e banco estiverem disponíveis.
+- Guia de deploy em [docs/DEPLOY_RENDER_NEON.md](docs/DEPLOY_RENDER_NEON.md).
+
 ## Visão geral
 
-O WalletFlow reúne uma API ASP.NET Core e uma aplicação web Blazor para organizar movimentações financeiras em receitas e despesas. Os dados são persistidos no SQLite e o saldo é calculado a partir das transações salvas. Pela interface, é possível consultar o painel, navegar pelo extrato paginado e filtrado e cadastrar novas movimentações.
+O WalletFlow reúne uma API ASP.NET Core e uma aplicação web Blazor para organizar movimentações financeiras em receitas e despesas. Os dados são persistidos em PostgreSQL (Neon) ou SQLite e o saldo é calculado a partir das transações salvas. Pela interface, é possível consultar o painel, navegar pelo extrato paginado e filtrado e cadastrar novas movimentações.
 
 ## Funcionalidades
 
@@ -48,7 +57,7 @@ O WalletFlow reúne uma API ASP.NET Core e uma aplicação web Blazor para organ
 - ASP.NET Core Web API
 - Blazor Web App com componentes interativos no servidor
 - Entity Framework Core 10
-- SQLite
+- PostgreSQL (Neon / Npgsql) e SQLite
 - QuestPDF 2026.5.0 para gerar o PDF do extrato (licença Community sujeita aos critérios de elegibilidade do [QuestPDF](https://www.questpdf.com/license/community.html)).
 - Swagger / Swashbuckle
 - xUnit
