@@ -8,7 +8,6 @@ WORKDIR /src
 COPY ["Directory.Build.props", "./"]
 COPY ["WalletFlow/WalletFlow.csproj", "WalletFlow/"]
 COPY ["WalletFlow.Blazor/WalletFlow.Blazor/WalletFlow.Blazor.csproj", "WalletFlow.Blazor/WalletFlow.Blazor/"]
-COPY ["WalletFlow.Blazor/WalletFlow.Blazor.Client/WalletFlow.Blazor.Client.csproj", "WalletFlow.Blazor/WalletFlow.Blazor.Client/"]
 COPY ["WalletFlow.Application/WalletFlow.Application.csproj", "WalletFlow.Application/"]
 COPY ["WalletFlow.Domain/WalletFlow.Domain.csproj", "WalletFlow.Domain/"]
 COPY ["WalletFlow.Infrastructure/WalletFlow.Infrastructure.csproj", "WalletFlow.Infrastructure/"]

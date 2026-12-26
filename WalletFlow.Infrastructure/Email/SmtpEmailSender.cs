@@ -45,7 +45,8 @@ public sealed class SmtpEmailSender(IConfiguration configuration, ILogger<SmtpEm
             body.Attachments.Add(attachment.FileName, attachment.Content, ContentType.Parse(attachment.ContentType));
         message.Body = body.ToMessageBody();
 
-        using var client = new SmtpClient();
+        var timeoutMs = configuration.GetValue("Email:Smtp:TimeoutMs", 15_000);
+        using var client = new SmtpClient { Timeout = timeoutMs > 0 ? timeoutMs : 15_000 };
         var socketOptions = implicitTls ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTls;
         await client.ConnectAsync(host!, port!.Value, socketOptions, cancellationToken);
         await client.AuthenticateAsync(username!, password!, cancellationToken);

@@ -7,9 +7,11 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Components.Authorization;
 using WalletFlow.Application.Services;
 using WalletFlow.Infrastructure;
+using WalletFlow.Infrastructure.Observability;
 using WalletFlow.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Logging.ConfigureWalletFlowLogging(builder.Environment);
 QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 
 DependencyInjection.ValidateProductionAllowedHosts(builder.Configuration, builder.Environment);
@@ -129,16 +131,21 @@ if (!builder.Environment.IsDevelopment())
         throw new InvalidOperationException("Configure Email:Smtp:Host, Username, Password e From em produção.");
 }
 
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<JwtUserTokenFactory>();
 builder.Services.AddScoped<BudgetAlertNotifier>();
+builder.Services.AddTransient<IdempotentGetRetryHandler>();
+var apiTimeoutSeconds = builder.Configuration.GetValue("Api:TimeoutSeconds", 15);
 builder.Services.AddHttpClient<TransacaoApiClient>(client =>
 {
     var baseAddress = apiBaseUri.ToString();
     client.BaseAddress = new Uri(baseAddress.EndsWith('/') ? baseAddress : $"{baseAddress}/");
+    client.Timeout = TimeSpan.FromSeconds(apiTimeoutSeconds > 0 ? apiTimeoutSeconds : 15);
 
     if (!string.IsNullOrWhiteSpace(apiKey))
         client.DefaultRequestHeaders.Add("X-API-Key", apiKey);
-});
+})
+.AddHttpMessageHandler<IdempotentGetRetryHandler>();
 
 var app = builder.Build();
 
@@ -146,6 +153,7 @@ await app.Services.ApplyWalletFlowMigrationsAsync();
 
 // Configure the HTTP request pipeline.
 app.UseForwardedHeaders();
+app.UseMiddleware<CorrelationIdMiddleware>();
 
 if (!app.Environment.IsDevelopment())
 {
@@ -164,7 +172,7 @@ app.UseRateLimiter();
 app.UseAuthorization();
 app.UseAntiforgery();
 
-app.MapHealthChecks("/health").AllowAnonymous();
+app.MapWalletFlowHealthEndpoints();
 app.MapStaticAssets();
 app.MapHub<BudgetAlertsHub>("/hubs/alertas-orcamento").RequireAuthorization();
 app.MapRazorComponents<App>()

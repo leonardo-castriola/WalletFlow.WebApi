@@ -1,5 +1,8 @@
+using System.Data;
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using WalletFlow.Application.Abstractions;
 using WalletFlow.Application.DTOs;
@@ -24,26 +27,60 @@ public sealed class EfTransacaoRepository : ITransacaoRepository
         string userId,
         CancellationToken cancellationToken = default)
     {
-        var transacoes = await context.Transacoes.AsNoTracking()
-            .Where(transacao => transacao.UserId == userId)
-            .Select(transacao => new { transacao.DataCadastro, transacao.Tipo, transacao.Valor })
-            .ToListAsync(cancellationToken);
+        var connection = context.Database.GetDbConnection();
+        var closeConnection = connection.State != ConnectionState.Open;
+        if (closeConnection)
+            await connection.OpenAsync(cancellationToken);
 
-        return transacoes
-            .GroupBy(transacao =>
+        var totaisPorMes = new Dictionary<(int Ano, int Mes), (decimal Receitas, decimal Despesas)>();
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText =
+                "SELECT \"DataCadastro\", \"Tipo\", \"Valor\" FROM \"Transacoes\" WHERE \"UserId\" = @userId";
+            if (context.Database.CurrentTransaction is { } transaction)
+                command.Transaction = transaction.GetDbTransaction();
+
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = "@userId";
+            parameter.DbType = DbType.String;
+            parameter.Value = userId;
+            command.Parameters.Add(parameter);
+
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
             {
-                var dataLocal = TimeZoneInfo.ConvertTime(transacao.DataCadastro, timeZone);
-                return (dataLocal.Year, dataLocal.Month);
-            })
-            .Select(grupo => new ResumoMensalTransacao
+                var dataUtc = DateTimeOffset.Parse(
+                    reader.GetString(0),
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+                var dataLocal = TimeZoneInfo.ConvertTime(dataUtc, timeZone);
+                var tipo = (TipoTransacao)reader.GetInt32(1);
+                var valor = Convert.ToDecimal(reader.GetValue(2), CultureInfo.InvariantCulture);
+
+                var chave = (dataLocal.Year, dataLocal.Month);
+                totaisPorMes.TryGetValue(chave, out var atual);
+                totaisPorMes[chave] = tipo == TipoTransacao.Receita
+                    ? (atual.Receitas + valor, atual.Despesas)
+                    : (atual.Receitas, atual.Despesas + valor);
+            }
+        }
+        finally
+        {
+            if (closeConnection)
+                await connection.CloseAsync();
+        }
+
+        return totaisPorMes
+            .OrderBy(item => item.Key.Ano)
+            .ThenBy(item => item.Key.Mes)
+            .Select(item => new ResumoMensalTransacao
             {
-                Ano = grupo.Key.Year,
-                Mes = grupo.Key.Month,
-                Receitas = grupo.Where(transacao => transacao.Tipo == TipoTransacao.Receita).Sum(transacao => transacao.Valor),
-                Despesas = grupo.Where(transacao => transacao.Tipo == TipoTransacao.Despesa).Sum(transacao => transacao.Valor)
+                Ano = item.Key.Ano,
+                Mes = item.Key.Mes,
+                Receitas = item.Value.Receitas,
+                Despesas = item.Value.Despesas
             })
-            .OrderBy(resumo => resumo.Ano)
-            .ThenBy(resumo => resumo.Mes)
             .ToList();
     }
 

@@ -1,9 +1,12 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Http;
 using WalletFlow.Blazor.DTOs;
 using WalletFlow.Blazor.Enums;
+using WalletFlow.Infrastructure.Observability;
 using AlertaOrcamentoDto = WalletFlow.Application.DTOs.AlertaOrcamentoDto;
 using AtualizarOrcamentoMensalDto = WalletFlow.Application.DTOs.AtualizarOrcamentoMensalDto;
 using OrcamentoMensalDto = WalletFlow.Application.DTOs.OrcamentoMensalDto;
@@ -15,6 +18,7 @@ public sealed class TransacaoApiClient(
     IConfiguration configuration,
     JwtUserTokenFactory tokenFactory,
     BudgetAlertNotifier alertNotifier,
+    IHttpContextAccessor httpContextAccessor,
     ILogger<TransacaoApiClient> logger)
 {
     private static readonly HttpRequestOptionsKey<string> UserIdOption = new("WalletFlow.UserId");
@@ -280,6 +284,10 @@ public sealed class TransacaoApiClient(
         var jwt = await tokenFactory.CreateTokenAsync(cancellationToken);
         var request = new HttpRequestMessage(method, uri);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", jwt.Token);
+        var correlationId = httpContextAccessor.HttpContext?.TraceIdentifier
+            ?? Activity.Current?.Id
+            ?? Guid.NewGuid().ToString("N");
+        request.Headers.TryAddWithoutValidation(CorrelationIdMiddleware.HeaderName, correlationId);
         request.Options.Set(UserIdOption, jwt.UserId);
         return request;
     }

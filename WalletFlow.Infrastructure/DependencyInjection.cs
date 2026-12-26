@@ -1,12 +1,15 @@
 using System.Net;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using WalletFlow.Application.Abstractions;
 using WalletFlow.Infrastructure.Persistence;
 using WalletFlow.Infrastructure.Repositories;
@@ -139,6 +142,32 @@ public static class DependencyInjection
         return services;
     }
 
+    public static ILoggingBuilder ConfigureWalletFlowLogging(
+        this ILoggingBuilder logging,
+        IHostEnvironment environment)
+    {
+        if (!environment.IsDevelopment())
+        {
+            logging.ClearProviders();
+            logging.AddJsonConsole(options =>
+            {
+                options.IncludeScopes = true;
+                options.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ";
+                options.UseUtcTimestamp = true;
+            });
+        }
+
+        return logging;
+    }
+
+    public static IEndpointRouteBuilder MapWalletFlowHealthEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+        endpoints.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = registration => registration.Tags.Contains("ready") }).AllowAnonymous();
+        endpoints.MapHealthChecks("/health").AllowAnonymous();
+        return endpoints;
+    }
+
     public static IServiceCollection AddWalletFlowInfrastructure(
         this IServiceCollection services,
         IConfiguration configuration,
@@ -159,7 +188,7 @@ public static class DependencyInjection
             .UseSqlite(sqliteConnection.ConnectionString)
             .AddInterceptors(serviceProvider.GetRequiredService<SqliteConcurrencyConnectionInterceptor>()));
         services.AddHealthChecks()
-            .AddCheck<WalletDatabaseHealthCheck>("database");
+            .AddCheck<WalletDatabaseHealthCheck>("database", tags: ["ready"]);
         services.AddScoped<IEmailSender, SmtpEmailSender>();
         services.AddScoped<IMonthlyFinancialReportDispatcher, MonthlyFinancialReportDispatcher>();
         services.AddScoped<ITransacaoRepository, EfTransacaoRepository>();

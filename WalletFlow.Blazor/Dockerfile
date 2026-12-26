@@ -2,7 +2,6 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 COPY ["WalletFlow.Blazor/WalletFlow.Blazor/WalletFlow.Blazor.csproj", "WalletFlow.Blazor/WalletFlow.Blazor/"]
-COPY ["WalletFlow.Blazor/WalletFlow.Blazor.Client/WalletFlow.Blazor.Client.csproj", "WalletFlow.Blazor/WalletFlow.Blazor.Client/"]
 COPY ["WalletFlow.Application/WalletFlow.Application.csproj", "WalletFlow.Application/"]
 COPY ["WalletFlow.Domain/WalletFlow.Domain.csproj", "WalletFlow.Domain/"]
 COPY ["WalletFlow.Infrastructure/WalletFlow.Infrastructure.csproj", "WalletFlow.Infrastructure/"]

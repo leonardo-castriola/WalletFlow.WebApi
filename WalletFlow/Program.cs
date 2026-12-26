@@ -11,9 +11,11 @@ using WalletFlow.Api.Security;
 using WalletFlow.Application.Abstractions;
 using WalletFlow.Application.Services;
 using WalletFlow.Infrastructure;
+using WalletFlow.Infrastructure.Observability;
 using WalletFlow.Api.Background;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Logging.ConfigureWalletFlowLogging(builder.Environment);
 
 // 1. REGISTRO DE SERVIÇOS
 DependencyInjection.ValidateProductionAllowedHosts(builder.Configuration, builder.Environment);
@@ -110,6 +112,7 @@ await app.Services.ApplyWalletFlowMigrationsAsync();
 
 // 3. PIPELINE DE REQUISIÇÕES
 app.UseForwardedHeaders();
+app.UseMiddleware<CorrelationIdMiddleware>();
 
 // Tratamento global de exceções
 app.UseMiddleware<GlobalExceptionMiddleware>();
@@ -155,7 +158,7 @@ if (swaggerEnabled)
         .AllowAnonymous()
         .ExcludeFromDescription();
 }
-app.MapHealthChecks("/health").AllowAnonymous();
+app.MapWalletFlowHealthEndpoints();
 app.MapControllers();
 
 app.Run();

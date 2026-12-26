@@ -35,10 +35,16 @@
     }
 
     async function lookup(fields, input, state, cep, requestId) {
+        if (state.controller) state.controller.abort();
+        const controller = new AbortController();
+        state.controller = controller;
+        const timeoutId = setTimeout(() => controller.abort(), 5000);
+
         setStatus(fields, "Buscando endereço...");
         try {
             const response = await fetch(`https://viacep.com.br/ws/${cep}/json/`, {
-                headers: { Accept: "application/json" }
+                headers: { Accept: "application/json" },
+                signal: controller.signal
             });
             if (!response.ok) throw new Error("Falha na consulta");
             const address = await response.json();
@@ -57,6 +63,9 @@
             if (requestId === state.requestId) {
                 setStatus(fields, "Não foi possível consultar o CEP. Você pode preencher o endereço manualmente.");
             }
+        } finally {
+            clearTimeout(timeoutId);
+            if (state.controller === controller) state.controller = null;
         }
     }
 
