@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using WalletFlow.Domain.Enums;
 using WalletFlow.Infrastructure.Persistence;
 using WalletFlow.Application.Abstractions;
 using System.Linq;
@@ -17,6 +18,13 @@ namespace WalletFlow.Infrastructure.Repositories
 
         public async Task<decimal> CalcularSaldoConsolidadoAsync(string userId, CancellationToken cancellationToken = default)
         {
+            if (_context.Database.IsNpgsql())
+            {
+                return await _context.Transacoes.AsNoTracking()
+                    .Where(t => t.UserId == userId)
+                    .SumAsync(t => t.Tipo == TipoTransacao.Receita ? t.Valor : -t.Valor, cancellationToken);
+            }
+
             // SQLite stores decimal values as TEXT. Convert each validated currency
             // amount to integer cents before summing, avoiding floating point totals.
             var centavos = await _context.Database.SqlQuery<long>(
