@@ -124,11 +124,23 @@ if (!builder.Environment.IsDevelopment())
     if (!Uri.TryCreate(builder.Configuration["Identity:PublicBaseUrl"], UriKind.Absolute, out var publicBaseUri) ||
         publicBaseUri.Scheme != Uri.UriSchemeHttps)
         throw new InvalidOperationException("Configure Identity:PublicBaseUrl como uma URL HTTPS pública.");
-    if (string.IsNullOrWhiteSpace(builder.Configuration["Email:Smtp:Host"]) ||
+    var emailProvider = builder.Configuration["Email:Provider"]?.Trim();
+    var usingBrevo = string.Equals(emailProvider, "Brevo", StringComparison.OrdinalIgnoreCase)
+        || (string.IsNullOrWhiteSpace(emailProvider) && !string.IsNullOrWhiteSpace(builder.Configuration["Email:Brevo:ApiKey"]));
+    if (usingBrevo)
+    {
+        if (string.IsNullOrWhiteSpace(builder.Configuration["Email:Brevo:ApiKey"]) ||
+            (string.IsNullOrWhiteSpace(builder.Configuration["Email:Brevo:From"]) &&
+             string.IsNullOrWhiteSpace(builder.Configuration["Email:Smtp:From"])))
+            throw new InvalidOperationException("Configure Email:Brevo:ApiKey e Email:Brevo:From em produção.");
+    }
+    else if (string.IsNullOrWhiteSpace(builder.Configuration["Email:Smtp:Host"]) ||
         string.IsNullOrWhiteSpace(builder.Configuration["Email:Smtp:Username"]) ||
         string.IsNullOrWhiteSpace(builder.Configuration["Email:Smtp:Password"]) ||
         string.IsNullOrWhiteSpace(builder.Configuration["Email:Smtp:From"]))
+    {
         throw new InvalidOperationException("Configure Email:Smtp:Host, Username, Password e From em produção.");
+    }
 }
 
 builder.Services.AddHttpContextAccessor();

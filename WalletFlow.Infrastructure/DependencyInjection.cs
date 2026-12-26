@@ -211,7 +211,22 @@ public static class DependencyInjection
         }
         services.AddHealthChecks()
             .AddCheck<WalletDatabaseHealthCheck>("database", tags: ["ready"]);
-        services.AddScoped<IEmailSender, SmtpEmailSender>();
+
+        var emailProvider = configuration["Email:Provider"]?.Trim();
+        var useBrevo = string.Equals(emailProvider, "Brevo", StringComparison.OrdinalIgnoreCase)
+            || (string.IsNullOrWhiteSpace(emailProvider) && !string.IsNullOrWhiteSpace(configuration["Email:Brevo:ApiKey"]));
+        if (useBrevo)
+        {
+            var brevoTimeoutMs = configuration.GetValue("Email:Brevo:TimeoutMs", 15_000);
+            services.AddHttpClient(BrevoEmailSender.HttpClientName, client =>
+                client.Timeout = TimeSpan.FromMilliseconds(brevoTimeoutMs > 0 ? brevoTimeoutMs : 15_000));
+            services.AddScoped<IEmailSender, BrevoEmailSender>();
+        }
+        else
+        {
+            services.AddScoped<IEmailSender, SmtpEmailSender>();
+        }
+
         services.AddScoped<IMonthlyFinancialReportDispatcher, MonthlyFinancialReportDispatcher>();
         services.AddScoped<ITransacaoRepository, EfTransacaoRepository>();
         services.AddScoped<IOrcamentoMensalService, EfOrcamentoMensalService>();

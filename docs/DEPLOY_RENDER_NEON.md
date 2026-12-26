@@ -44,3 +44,17 @@ Esta arquitetura publica o **WalletFlow** com **custo zero** e **dados persisten
 
 - **Memória (512 MB):** o `render.yaml` configura `DOTNET_GCHeapHardLimit=0xB400000` (180 MB de heap GC por processo) para manter API + Blazor estáveis dentro do plano gratuito.
 - **Uso local inalterado:** rodando localmente sem `DATABASE_URL`, o WalletFlow continua usando **SQLite** normalmente.
+
+---
+
+## Opcional — Ativar envio de e-mails grátis no Render (via API HTTP do Brevo)
+
+O plano gratuito do Render bloqueia portas SMTP (`25`, `465` e `587`), mas libera HTTPS (`443`). Para ativar o envio real de extratos em PDF, alertas de orçamento e recuperação de senha:
+
+1. Crie uma conta gratuita em <https://app.brevo.com> (300 e-mails/dia grátis, sem cartão).
+2. Em **Senders, Domains & Dedicated IPs → Senders**, valide o e-mail remetente (pode ser o seu Gmail).
+3. Em **SMTP & API → API Keys**, gere uma chave de API (`xkeysib-...`).
+4. No painel do seu serviço no Render (**Environment → Add Environment Variable**), adicione:
+   - `Email__Brevo__ApiKey` = `xkeysib-...`
+   - `Email__Brevo__From` = `seu-email-validado@gmail.com`
+5. Salve e aguarde o redeploy automático. O WalletFlow detecta `Email__Brevo__ApiKey` e passa a enviar todos os e-mails (incluindo anexos PDF) pela API HTTPS do Brevo.
