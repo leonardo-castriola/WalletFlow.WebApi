@@ -64,8 +64,9 @@ body {
 .dashboard-header, .section-heading, .pagination-row {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     justify-content: space-between;
-    gap: 1rem;
+    gap: .75rem 1rem;
 }
 
 .dashboard-header { margin-bottom: 1.5rem; }
@@ -144,7 +145,7 @@ body {
 .transaction-table { margin-bottom: .75rem; }
 .transaction-table th { color: #64748b; font-size: .78rem; font-weight: 600; white-space: nowrap; }
 .transaction-table td { font-size: .9rem; }
-.transaction-description { font-weight: 600; }
+.transaction-description { font-weight: 600; max-width: 28rem; overflow-wrap: anywhere; word-break: break-word; }
 .transaction-value { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .type-pill { border-radius: 999px; display: inline-block; font-size: .75rem; font-weight: 600; padding: .25rem .6rem; }
 .type-pill.income { background: #e8f7ef; color: #157347; }
@@ -165,6 +166,8 @@ body {
     .filter-actions { grid-column: 1 / -1; }
     .balance-card { min-height: 125px; padding: 1.25rem; }
     .panel { padding: 1rem; }
+    .transaction-description { max-width: 12rem; }
+    .pagination-row { align-items: flex-start; flex-direction: column; }
 }
 
 .form-floating > .form-control-plaintext::placeholder, .form-floating > .form-control::placeholder {

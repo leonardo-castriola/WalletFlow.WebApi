@@ -44,7 +44,7 @@
                     var grupoSaldo = DashboardChartCalculator.ObterGrupoHoverSaldo(Meses, ponto, indice, x);
                     var rowYSaldo = grupoSaldo.CardY + 17;
                     <g>
-                        <g class="chart-hover-group">
+                        <g class="chart-hover-group" tabindex="0" role="button" aria-label="@($"{DashboardChartCalculator.NomeMes(ponto.Mes)} · {grupoSaldo.Marcadores[0].TextoHover}")">
                             <circle class="chart-hit-target" cx="@DashboardChartCalculator.SvgNumero(x)" cy="@DashboardChartCalculator.SvgNumero(grupoSaldo.CentroY)" r="12" />
                             <circle class="chart-point balance-point" cx="@x" cy="@DashboardChartCalculator.SvgNumero(grupoSaldo.CentroY)" r="5" />
                             <g class="chart-hover-card">

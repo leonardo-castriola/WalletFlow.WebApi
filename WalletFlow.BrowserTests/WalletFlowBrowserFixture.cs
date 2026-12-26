@@ -107,7 +107,20 @@ public sealed class WalletFlowBrowserFixture : IAsyncLifetime
             Path.GetFullPath(_temporaryDirectory).StartsWith(Path.GetFullPath(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase) &&
             Directory.Exists(_temporaryDirectory))
         {
-            Directory.Delete(_temporaryDirectory, recursive: true);
+            for (var attempt = 0; attempt < 10; attempt++)
+            {
+                try
+                {
+                    Directory.Delete(_temporaryDirectory, recursive: true);
+                    break;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    if (attempt == 9)
+                        break;
+                    await Task.Delay(150);
+                }
+            }
         }
     }
 

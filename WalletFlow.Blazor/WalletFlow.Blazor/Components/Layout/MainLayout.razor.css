@@ -110,13 +110,14 @@ main {
     color: #667085;
     display: flex;
     align-items: center;
-    height: 3.75rem;
-    justify-content: flex-end;
-    padding: 0 clamp(1rem, 3vw, 2.5rem);
+    gap: .5rem;
+    min-height: 3.75rem;
+    justify-content: space-between;
+    padding: .35rem clamp(.75rem, 3vw, 2.5rem);
 }
-.topbar-title { font-size: .82rem; font-weight: 600; margin-right: auto; }
-.topbar-title span { color: #98a2b3; margin: 0 .45rem; }
-.topbar-actions { align-items: center; display: inline-flex; gap: .35rem; margin-left: auto; }
+.topbar-title { font-size: .82rem; font-weight: 600; margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar-subtitle span { color: #98a2b3; margin: 0 .45rem; }
+.topbar-actions { align-items: center; display: inline-flex; flex: 0 0 auto; gap: .35rem; margin-left: auto; }
 .budget-alert-toast {
     background: #fff7e6;
     border: 1px solid #f1c777;
@@ -141,7 +142,8 @@ article.content {
 
 @media (max-width: 640.98px) {
     .sidebar { box-shadow: none; }
-    .top-row { height: 3.35rem; justify-content: flex-start; }
+    .top-row { height: auto; min-height: 3.35rem; justify-content: space-between; }
+    .topbar-subtitle { display: none; }
 }
 
 @media (min-width: 641px) {

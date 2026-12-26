@@ -44,7 +44,7 @@
                     <g>
                         @foreach (var grupo in DashboardChartCalculator.ObterGruposHoverFluxo(Meses, ponto, indice, x))
                         {
-                            <g class="chart-hover-group">
+                            <g class="chart-hover-group" tabindex="0" role="button" aria-label="@grupo.TooltipNativo">
                                 <circle class="chart-hit-target" cx="@DashboardChartCalculator.SvgNumero(x)" cy="@DashboardChartCalculator.SvgNumero(grupo.CentroY)" r="12" />
                                 @foreach (var m in grupo.Marcadores)
                                 {

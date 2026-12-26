@@ -17,9 +17,18 @@
 
 .system-status-badge.compact {
     font-size: .75rem;
-    margin: 0 .65rem 0 0;
-    padding: .26rem .68rem;
+    margin: 0 .25rem 0 0;
+    padding: .26rem .65rem;
     white-space: nowrap;
+}
+
+@media (max-width: 420px) {
+    .system-status-badge.compact {
+        font-size: .7rem;
+        gap: .35rem;
+        margin-right: 0;
+        padding: .22rem .52rem;
+    }
 }
 
 .system-status-badge[data-state="ready"] {

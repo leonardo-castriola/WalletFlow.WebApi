@@ -17,7 +17,8 @@
 .import-row-errors { background: #fff9ed; border: 1px solid #f5d99c; border-radius: var(--wf-radius-sm); color: #754c00; font-size: .84rem; margin-bottom: 1rem; padding: .85rem 1rem; }
 .import-row-errors ul { margin: .45rem 0 0; padding-left: 1.2rem; }
 .import-table-wrap { border-top: 1px solid #f0f2f5; }
-.import-table { min-width: 780px; }
+.import-table { min-width: 640px; }
+.import-table td { overflow-wrap: anywhere; }
 .import-duplicate-row { background: #fafbfc; color: #667085; }
 .import-table-toolbar { color: var(--wf-muted); font-size: .84rem; margin: .75rem 0; }
 .import-confirm-row { border-top: 1px solid #eef0f4; margin-top: .5rem; padding-top: 1rem; }
