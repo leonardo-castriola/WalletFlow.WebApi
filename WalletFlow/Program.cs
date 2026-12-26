@@ -18,6 +18,7 @@ var builder = WebApplication.CreateBuilder(args);
 // 1. REGISTRO DE SERVIÇOS
 DependencyInjection.ValidateProductionAllowedHosts(builder.Configuration, builder.Environment);
 builder.Services.AddWalletFlowForwardedHeaders(builder.Configuration);
+builder.Services.AddWalletFlowDataProtection(builder.Configuration, builder.Environment);
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;

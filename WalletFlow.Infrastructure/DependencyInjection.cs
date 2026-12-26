@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -117,6 +118,27 @@ public static class DependencyInjection
         await dbContext.Database.MigrateAsync();
     }
 
+    public static IServiceCollection AddWalletFlowDataProtection(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        IHostEnvironment environment)
+    {
+        var dataProtection = services.AddDataProtection()
+            .SetApplicationName("WalletFlow");
+
+        var keysDirectory = configuration["DataProtection:KeysDirectory"];
+        if (!string.IsNullOrWhiteSpace(keysDirectory) || !environment.IsDevelopment())
+        {
+            var resolvedKeysDir = string.IsNullOrWhiteSpace(keysDirectory)
+                ? Path.Combine(environment.ContentRootPath, "dpkeys")
+                : Path.GetFullPath(keysDirectory, environment.ContentRootPath);
+            Directory.CreateDirectory(resolvedKeysDir);
+            dataProtection.PersistKeysToFileSystem(new DirectoryInfo(resolvedKeysDir));
+        }
+
+        return services;
+    }
+
     public static IServiceCollection AddWalletFlowInfrastructure(
         this IServiceCollection services,
         IConfiguration configuration,
@@ -128,7 +150,14 @@ public static class DependencyInjection
         if (!Path.IsPathRooted(sqliteConnection.DataSource))
             sqliteConnection.DataSource = Path.GetFullPath(Path.Combine(environment.ContentRootPath, sqliteConnection.DataSource));
 
-        services.AddDbContext<WalletDbContext>(options => options.UseSqlite(sqliteConnection.ConnectionString));
+        var busyTimeoutMs = configuration.GetValue("Database:SqliteBusyTimeoutMs", 5000);
+        if (busyTimeoutMs <= 0)
+            throw new InvalidOperationException("Database:SqliteBusyTimeoutMs deve ser maior que zero.");
+
+        services.AddSingleton(new SqliteConcurrencyConnectionInterceptor(busyTimeoutMs));
+        services.AddDbContext<WalletDbContext>((serviceProvider, options) => options
+            .UseSqlite(sqliteConnection.ConnectionString)
+            .AddInterceptors(serviceProvider.GetRequiredService<SqliteConcurrencyConnectionInterceptor>()));
         services.AddHealthChecks()
             .AddCheck<WalletDatabaseHealthCheck>("database");
         services.AddScoped<IEmailSender, SmtpEmailSender>();

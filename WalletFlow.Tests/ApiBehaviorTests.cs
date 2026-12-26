@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -6,6 +7,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using WalletFlow.Api.Controllers;
+using WalletFlow.Infrastructure;
 using WalletFlow.Infrastructure.Persistence;
 using WalletFlow.Domain.Entities;
 using WalletFlow.Domain.Enums;
@@ -482,6 +484,63 @@ public sealed class ApiBehaviorTests
         Assert.Equal(totalUsers, count);
         Assert.Equal(totalUsers, sent.Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(0, await dispatcher.SendPendingReportsAsync(2026, 10, "America/Sao_Paulo"));
+    }
+
+    [Fact]
+    public async Task InfraestruturaConfiguraSqliteBusyTimeoutEPersisteChavesDataProtection()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"WalletFlow.InfraTest.{Guid.NewGuid():N}");
+        var keysDir = Path.Combine(tempDir, "dpkeys");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["ConnectionStrings:DefaultConnection"] = $"Data Source={Path.Combine(tempDir, "test.db")}",
+                    ["DataProtection:KeysDirectory"] = keysDir
+                })
+                .Build();
+            var env = new Microsoft.Extensions.Hosting.Internal.HostingEnvironment
+            {
+                EnvironmentName = Microsoft.Extensions.Hosting.Environments.Production,
+                ContentRootPath = tempDir
+            };
+
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.AddWalletFlowDataProtection(config, env);
+            services.AddWalletFlowInfrastructure(config, env);
+
+            await using var provider = services.BuildServiceProvider();
+            await using var scope = provider.CreateAsyncScope();
+            var context = scope.ServiceProvider.GetRequiredService<WalletDbContext>();
+            await context.Database.OpenConnectionAsync();
+            try
+            {
+                await using var cmd = context.Database.GetDbConnection().CreateCommand();
+                cmd.CommandText = "PRAGMA busy_timeout;";
+                var timeout = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+                Assert.Equal(5000, timeout);
+            }
+            finally
+            {
+                await context.Database.CloseConnectionAsync();
+            }
+
+            // Proteger um payload grava a chave XML no diretorio configurado
+            var dpProvider = provider.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>();
+            var protector = dpProvider.CreateProtector("WalletFlow.Test");
+            var protectedText = protector.Protect("payload-seguro");
+            Assert.Equal("payload-seguro", protector.Unprotect(protectedText));
+            Assert.NotEmpty(Directory.GetFiles(keysDir, "key-*.xml"));
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            if (Directory.Exists(tempDir))
+                Directory.Delete(tempDir, recursive: true);
+        }
     }
 
     private sealed class CallbackEmailSender(

@@ -71,6 +71,7 @@ services:
       ForwardedHeaders__KnownProxies__0: "172.28.0.10"
       ConnectionStrings__DefaultConnection: "Data Source=/data/Wallet.db"
       Database__AutoMigrate: "true"
+      DataProtection__KeysDirectory: "/data/dpkeys"
       Backup__Directory: "/backups"
       Backup__EncryptionKey: "${BACKUP_ENCRYPTION_KEY:?Defina BACKUP_ENCRYPTION_KEY no arquivo .env}"
       Authentication__ApiKey: "${AUTHENTICATION_API_KEY:?Defina AUTHENTICATION_API_KEY no arquivo .env}"

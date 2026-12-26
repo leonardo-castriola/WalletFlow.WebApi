@@ -21,7 +21,7 @@ WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl tzdata \
     && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p /data \
+    && mkdir -p /data/dpkeys \
     && chown -R $APP_UID:$APP_UID /data /app
 
 USER $APP_UID
