@@ -1,0 +1,22 @@
+@using WalletFlow.Blazor.Services
+
+<div class="home-grid">
+    <section class="balance-card" aria-live="polite">
+        <div>
+            <p class="balance-label">Saldo consolidado</p>
+            <p class="balance-value">@(Saldo?.ToString("C", DashboardChartCalculator.CulturaPtBr) ?? (Carregando ? "Carregando..." : "Indisponível"))</p>
+        </div>
+    </section>
+
+    <section class="panel overview-card">
+        <p class="eyebrow">MOVIMENTAÇÕES</p>
+        <p class="overview-number">@(TotalTransacoes?.ToString("N0", DashboardChartCalculator.CulturaPtBr) ?? "—")</p>
+        <p class="text-secondary">transação(ões) registradas</p>
+    </section>
+</div>
+
+@code {
+    [Parameter] public decimal? Saldo { get; set; }
+    [Parameter] public int? TotalTransacoes { get; set; }
+    [Parameter] public bool Carregando { get; set; }
+}

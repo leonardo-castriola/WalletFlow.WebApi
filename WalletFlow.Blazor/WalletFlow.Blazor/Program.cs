@@ -2,7 +2,6 @@ using System.Threading.RateLimiting;
 using WalletFlow.Blazor.Components;
 using WalletFlow.Blazor.Components.Layout;
 using WalletFlow.Blazor.Services;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -15,18 +14,7 @@ QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 
 DependencyInjection.ValidateProductionAllowedHosts(builder.Configuration, builder.Environment);
 builder.Services.AddWalletFlowForwardedHeaders(builder.Configuration);
-
-var dataProtection = builder.Services.AddDataProtection()
-    .SetApplicationName("WalletFlow");
-var keysDirectory = builder.Configuration["DataProtection:KeysDirectory"];
-if (!string.IsNullOrWhiteSpace(keysDirectory) || !builder.Environment.IsDevelopment())
-{
-    var resolvedKeysDir = string.IsNullOrWhiteSpace(keysDirectory)
-        ? Path.Combine(builder.Environment.ContentRootPath, "dpkeys")
-        : Path.GetFullPath(keysDirectory, builder.Environment.ContentRootPath);
-    Directory.CreateDirectory(resolvedKeysDir);
-    dataProtection.PersistKeysToFileSystem(new DirectoryInfo(resolvedKeysDir));
-}
+builder.Services.AddWalletFlowDataProtection(builder.Configuration, builder.Environment);
 
 builder.Services.AddRateLimiter(options =>
 {
@@ -141,6 +129,8 @@ if (!builder.Environment.IsDevelopment())
         throw new InvalidOperationException("Configure Email:Smtp:Host, Username, Password e From em produção.");
 }
 
+builder.Services.AddScoped<JwtUserTokenFactory>();
+builder.Services.AddScoped<BudgetAlertNotifier>();
 builder.Services.AddHttpClient<TransacaoApiClient>(client =>
 {
     var baseAddress = apiBaseUri.ToString();

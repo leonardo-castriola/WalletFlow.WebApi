@@ -2,10 +2,11 @@
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @rendermode InteractiveServer
 @implements IAsyncDisposable
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@using WalletFlow.Blazor.Components.Dashboard
 @using WalletFlow.Blazor.DTOs
 @using WalletFlow.Blazor.Services
-@using Microsoft.AspNetCore.Components.Authorization
-@using System.Security.Claims
 @inject TransacaoApiClient Api
 @inject NavigationManager Navigation
 @inject AuthenticationStateProvider AuthenticationStateProvider
@@ -27,227 +28,49 @@
     <div class="alert alert-danger" role="alert">@_erro</div>
 }
 
-<div class="home-grid">
-    <section class="balance-card" aria-live="polite">
-        <div>
-            <p class="balance-label">Saldo consolidado</p>
-            <p class="balance-value">@(_saldo?.ToString("C", Cultura) ?? (_carregando ? "Carregando..." : "Indisponível"))</p>
-        </div>
-    </section>
-
-    <section class="panel overview-card">
-        <p class="eyebrow">MOVIMENTAÇÕES</p>
-        <p class="overview-number">@(_totalTransacoes?.ToString("N0", Cultura) ?? "—")</p>
-        <p class="text-secondary">transação(ões) registradas</p>
-    </section>
-</div>
+<DashboardKpiGrid Saldo="_saldo" TotalTransacoes="_totalTransacoes" Carregando="_carregando" />
 
 <p class="chart-order-help">Use as setas em cada gráfico para personalizar a ordem de apresentação.</p>
 <div class="charts-grid">
-<section class="panel chart-card" style="@OrdemCss("flow")">
-        <div class="chart-heading">
-            <div><p class="eyebrow">FLUXO DE CAIXA</p><h2>Receitas, despesas e saldo do mês</h2></div>
-            <div class="chart-heading-actions"><span class="chart-period">Últimos 6 meses</span>@ControlesOrdem("flow")</div>
-        </div>
-        @if (_carregando)
-        {
-            <p class="empty-state" role="status">Carregando gráfico...</p>
-        }
-        else if (_evolucao is null || _totalTransacoes == 0)
-        {
-            <p class="empty-state">Cadastre transações para visualizar os gráficos.</p>
-        }
-        else
-        {
-            <div class="chart-legend">
-                <span><i class="legend-dot income-dot"></i>Receitas</span>
-                <span><i class="legend-dot expense-dot"></i>Despesas</span>
-                <span><i class="legend-dot balance-dot"></i>Saldo do mês</span>
-            </div>
-            <div class="chart-scroll">
-                <svg class="finance-chart" viewBox="0 0 720 280" role="img" aria-label="Comparação mensal de receitas, despesas e saldo do mês">
-                    @foreach (var linha in Enumerable.Range(0, 5))
-                    {
-                        var valor = ValorNoNivelFluxo(linha);
-                        var y = YFluxo(valor);
-                        <line class="chart-grid-line" x1="82" y1="@SvgNumero(y)" x2="690" y2="@SvgNumero(y)" />
-                        @((MarkupString)$"<text class=\"chart-axis-label\" x=\"76\" y=\"{SvgNumero(y + 4)}\" text-anchor=\"end\">{valor.ToString("C0", Cultura)}</text>")
-                    }
-                    <line class="chart-zero-line" x1="82" y1="@SvgNumero(YFluxo(0m))" x2="690" y2="@SvgNumero(YFluxo(0m))" />
-                    <polyline class="chart-line income-line" points="@PontosFluxo(p => p.Receitas)" />
-                    <polyline class="chart-line expense-line" points="@PontosFluxo(p => p.Despesas)" />
-                    <polyline class="chart-line balance-line" points="@PontosSaldoComparativo()" />
-                    @for (var indice = 0; indice < _evolucao.Meses.Count; indice++)
-                    {
-                        var ponto = _evolucao.Meses[indice];
-                        var x = 92 + indice * 118;
-                        <g>
-                            @foreach (var grupo in ObterGruposHoverFluxo(ponto, indice, x)) { <g class="chart-hover-group"><circle class="chart-hit-target" cx="@SvgNumero(x)" cy="@SvgNumero(grupo.CentroY)" r="12" />@foreach (var m in grupo.Marcadores) { <circle class="chart-point @m.ClassePonto" cx="@SvgNumero(m.X)" cy="@SvgNumero(m.Y)" r="5" /> }<g class="chart-hover-card"><rect class="chart-hover-bg" x="@SvgNumero(grupo.CardX)" y="@SvgNumero(grupo.CardY)" width="@SvgNumero(grupo.CardWidth)" height="@SvgNumero(grupo.CardHeight)" rx="6" />@for (var i = 0; i < grupo.Marcadores.Count; i++) { var item = grupo.Marcadores[i]; var rowY = grupo.CardY + 17 + i * 16; <circle cx="@SvgNumero(grupo.CardX + 12)" cy="@SvgNumero(rowY - 4)" r="3.5" fill="@item.CorIndicador" />@((MarkupString)$"<text class=\"chart-hover-text\" x=\"{SvgNumero(grupo.CardX + 21)}\" y=\"{SvgNumero(rowY)}\">{item.TextoHover}</text>") }</g></g> }
+    <CashFlowChartCard Carregando="_carregando"
+                       PossuiTransacoes="@(_totalTransacoes > 0)"
+                       Meses="MesesEvolucao"
+                       OrderIndex="@IndiceGrafico("flow")"
+                       CanMoveUp="@PodeMover("flow", -1)"
+                       CanMoveDown="@PodeMover("flow", 1)"
+                       OnMoveUp='() => MoverGraficoAsync("flow", -1)'
+                       OnMoveDown='() => MoverGraficoAsync("flow", 1)' />
 
+    <RevenuePieChartCard Carregando="_carregando"
+                         Meses="MesesEvolucao"
+                         OrderIndex="@IndiceGrafico("revenue")"
+                         CanMoveUp="@PodeMover("revenue", -1)"
+                         CanMoveDown="@PodeMover("revenue", 1)"
+                         OnMoveUp='() => MoverGraficoAsync("revenue", -1)'
+                         OnMoveDown='() => MoverGraficoAsync("revenue", 1)' />
 
+    <ExpensesBarChartCard Carregando="_carregando"
+                          PossuiTransacoes="@(_totalTransacoes > 0)"
+                          Meses="MesesEvolucao"
+                          OrderIndex="@IndiceGrafico("expenses")"
+                          CanMoveUp="@PodeMover("expenses", -1)"
+                          CanMoveDown="@PodeMover("expenses", 1)"
+                          OnMoveUp='() => MoverGraficoAsync("expenses", -1)'
+                          OnMoveDown='() => MoverGraficoAsync("expenses", 1)' />
 
-
-
-
-
-
-                            <text class="chart-month-label" x="@x" y="252" text-anchor="middle">@NomeMes(ponto.Mes)</text>
-                        </g>
-                    }
-                </svg>
-            </div>
-            <p class="chart-note">As três séries usam a mesma escala em reais. O saldo do mês é a diferença entre receitas e despesas daquele período.</p>
-        }
-    </section>
-
-<section class="panel chart-card revenue-pie-card" style="@OrdemCss("revenue")">
-        <div class="chart-heading">
-            <div><p class="eyebrow">RECEITAS</p><h2>Participação por mês</h2></div>
-            <div class="chart-heading-actions"><span class="chart-period">Últimos 6 meses</span>@ControlesOrdem("revenue")</div>
-        </div>
-        @if (_carregando)
-        {
-            <p class="empty-state" role="status">Carregando gráfico...</p>
-        }
-        else if (_evolucao is null || TotalReceitasPeriodo <= 0)
-        {
-            <p class="empty-state">Não há receitas nos últimos seis meses para exibir.</p>
-        }
-        else
-        {
-            <div class="revenue-pie-layout">
-                <div class="revenue-pie" style="background: @FatiaReceitasStyle" role="img" aria-label="Gráfico de pizza com a participação das receitas de cada mês nos últimos seis meses"></div>
-                <ul class="revenue-pie-legend" aria-label="Receitas por mês">
-                    @for (var indice = 0; indice < _evolucao.Meses.Count; indice++)
-                    {
-                        var ponto = _evolucao.Meses[indice];
-                        <li>
-                            <span class="pie-legend-name"><i class="pie-swatch" style="background: @CorFatia(indice)"></i>@NomeMes(ponto.Mes)</span>
-                            <span class="pie-legend-value">@ponto.Receitas.ToString("C0", Cultura) <small>(@PercentualReceita(ponto.Receitas).ToString("0.#", Cultura)%)</small></span>
-                        </li>
-                    }
-                </ul>
-            </div>
-        }
-    </section>
-
-<section class="panel chart-card" style="@OrdemCss("expenses")">
-        <div class="chart-heading">
-            <div><p class="eyebrow">DESPESAS</p><h2>Despesas por período</h2></div>
-            <div class="chart-heading-actions"><span class="chart-period">Últimos 6 meses</span>@ControlesOrdem("expenses")</div>
-        </div>
-        @if (_carregando)
-        {
-            <p class="empty-state" role="status">Carregando gráfico...</p>
-        }
-        else if (_evolucao is null || _totalTransacoes == 0)
-        {
-            <p class="empty-state">Cadastre transações para visualizar os gráficos.</p>
-        }
-        else
-        {
-            <div class="chart-legend"><span><i class="legend-dot expense-dot"></i>Despesas</span></div>
-            <div class="chart-scroll">
-                <div class="expense-chart" role="img" aria-label="Despesas mensais nos últimos seis meses">
-                    @foreach (var ponto in _evolucao.Meses)
-                    {
-                        var alturaPercentual = AlturaDespesaPercentual(ponto.Despesas);
-                        <div class="expense-column">
-                            <span class="expense-amount">@ponto.Despesas.ToString("C0", Cultura)</span>
-                            <div class="expense-track" aria-hidden="true">
-                                <div class="expense-bar" style="height: @($"{alturaPercentual.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}%")"></div>
-                            </div>
-                            <span class="expense-month">@NomeMes(ponto.Mes)</span>
-                        </div>
-                    }
-                </div>
-            </div>
-            <p class="chart-note">Os valores aparecem acima das barras; a altura é proporcional à maior despesa do período.</p>
-        }
-    </section>
-
-<section class="panel chart-card balance-area-card" style="@OrdemCss("balance")">
-        <div class="chart-heading">
-            <div><p class="eyebrow">SALDO</p><h2>Evolução do saldo</h2></div>
-            <div class="chart-heading-actions"><span class="chart-period">Últimos 6 meses</span>@ControlesOrdem("balance")</div>
-        </div>
-        @if (_carregando)
-        {
-            <p class="empty-state" role="status">Carregando gráfico...</p>
-        }
-        else if (_evolucao is null || _totalTransacoes == 0)
-        {
-            <p class="empty-state">Cadastre transações para visualizar a evolução do saldo.</p>
-        }
-        else
-        {
-            <div class="chart-legend"><span><i class="legend-dot balance-dot"></i>Saldo acumulado</span></div>
-            <div class="chart-scroll">
-                <svg class="finance-chart" viewBox="0 0 720 280" role="img" aria-label="Gráfico de área da evolução mensal do saldo acumulado">
-                    @foreach (var linha in Enumerable.Range(0, 5))
-                    {
-                        var y = YSaldo(SaldoNoNivel(linha));
-                        <line class="chart-grid-line" x1="82" y1="@SvgNumero(y)" x2="690" y2="@SvgNumero(y)" />
-                    }
-                    @for (var nivel = 0; nivel < 5; nivel++)
-                    {
-                        var y = YSaldo(SaldoNoNivel(nivel));
-                        @((MarkupString)$"<text class=\"chart-axis-label\" x=\"76\" y=\"{SvgNumero(y + 4)}\" text-anchor=\"end\">{SaldoNoNivel(nivel).ToString("C0", Cultura)}</text>")
-                    }
-                    <polygon class="balance-area" points="@PontosAreaSaldo()" />
-                    <line class="chart-zero-line" x1="82" y1="@SvgNumero(YSaldo(0m))" x2="690" y2="@SvgNumero(YSaldo(0m))" />
-                    <polyline class="chart-line balance-area-line" points="@PontosSaldo()" />
-                    @for (var indice = 0; indice < _evolucao.Meses.Count; indice++)
-                    {
-                        var ponto = _evolucao.Meses[indice];
-                        var x = 92 + indice * 118;
-                        <g>
-                            @{ var grupoSaldo = ObterGrupoHoverSaldo(ponto, indice, x); var rowYSaldo = grupoSaldo.CardY + 17; }
-                            <g class="chart-hover-group"><circle class="chart-hit-target" cx="@SvgNumero(x)" cy="@SvgNumero(grupoSaldo.CentroY)" r="12" /><circle class="chart-point balance-point" cx="@x" cy="@SvgNumero(grupoSaldo.CentroY)" r="5" /><g class="chart-hover-card"><rect class="chart-hover-bg" x="@SvgNumero(grupoSaldo.CardX)" y="@SvgNumero(grupoSaldo.CardY)" width="@SvgNumero(grupoSaldo.CardWidth)" height="@SvgNumero(grupoSaldo.CardHeight)" rx="6" /><circle cx="@SvgNumero(grupoSaldo.CardX + 12)" cy="@SvgNumero(rowYSaldo - 4)" r="3.5" fill="#60a5fa" />@((MarkupString)$"<text class=\"chart-hover-text\" x=\"{SvgNumero(grupoSaldo.CardX + 21)}\" y=\"{SvgNumero(rowYSaldo)}\">{grupoSaldo.Marcadores[0].TextoHover}</text>")</g></g>
-                            <text class="chart-month-label" x="@x" y="252" text-anchor="middle">@NomeMes(ponto.Mes)</text>
-                        </g>
-                    }
-                </svg>
-            </div>
-            <p class="chart-note">Valores em reais. O saldo mensal considera o histórico completo da conta; passe sobre um ponto para ver o valor exato.</p>
-        }
-    </section>
+    <BalanceAreaChartCard Carregando="_carregando"
+                          PossuiTransacoes="@(_totalTransacoes > 0)"
+                          Meses="MesesEvolucao"
+                          OrderIndex="@IndiceGrafico("balance")"
+                          CanMoveUp="@PodeMover("balance", -1)"
+                          CanMoveDown="@PodeMover("balance", 1)"
+                          OnMoveUp='() => MoverGraficoAsync("balance", -1)'
+                          OnMoveDown='() => MoverGraficoAsync("balance", 1)' />
 </div>
 
-<section class="panel transactions-panel dashboard-transactions">
-    <div class="section-heading">
-        <div><p class="eyebrow">ATIVIDADE RECENTE</p><h2>Últimas transações</h2></div>
-        <button class="btn btn-link" @onclick='() => Navigation.NavigateTo("/transacoes")'>Ver extrato completo</button>
-    </div>
-
-    @if (_carregando)
-    {
-        <p class="empty-state" role="status">Carregando movimentações...</p>
-    }
-    else if (_transacoesRecentes.Count == 0)
-    {
-        <p class="empty-state">Ainda não há transações cadastradas.</p>
-    }
-    else
-    {
-        <div class="table-responsive">
-            <table class="table transaction-table align-middle">
-                <thead><tr><th>Descrição</th><th>Data</th><th>Tipo</th><th class="text-end">Valor</th></tr></thead>
-                <tbody>
-                    @foreach (var transacao in _transacoesRecentes)
-                    {
-                        <tr>
-                            <td class="transaction-description">@transacao.Descricao</td>
-                            <td>@transacao.DataCadastro.ToLocalTime().ToString("dd/MM/yyyy", Cultura)</td>
-                            <td><span class="type-pill @(transacao.TipoFormatado == "Receita" ? "income" : "expense")">@transacao.TipoFormatado</span></td>
-                            <td class="text-end transaction-value">@transacao.Valor.ToString("C", Cultura)</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
-</section>
+<RecentTransactionsCard Carregando="_carregando"
+                        Transacoes="_transacoesRecentes"
+                        OnViewAll='() => Navigation.NavigateTo("/transacoes")' />
 
 <section class="panel welcome-panel">
     <div>
@@ -262,8 +85,7 @@
 </section>
 
 @code {
-    private static readonly System.Globalization.CultureInfo Cultura = System.Globalization.CultureInfo.GetCultureInfo("pt-BR");
-    private static readonly string[] CoresFatia = ["#2563eb", "#eab308", "#10b981", "#9333ea", "#06b6d4", "#f97316"];
+    private static readonly string[] GraficosValidos = ["flow", "revenue", "expenses", "balance"];
     private decimal? _saldo;
     private int? _totalTransacoes;
     private IReadOnlyList<TransacaoRespostaDto> _transacoesRecentes = [];
@@ -275,8 +97,9 @@
     private DotNetObjectReference<Dashboard>? _dashboardReference;
     private int? _transactionUpdatesSubscription;
     private readonly SemaphoreSlim _carregarSemaforo = new(1, 1);
-    private List<string> _ordemGraficos = ["flow", "revenue", "expenses", "balance"];
-    private static readonly string[] GraficosValidos = ["flow", "revenue", "expenses", "balance"];
+    private List<string> _ordemGraficos = [.. GraficosValidos];
+
+    private IReadOnlyList<PontoEvolucaoFinanceiraDto> MesesEvolucao => _evolucao?.Meses ?? [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -289,8 +112,6 @@
             return;
         }
 
-        // O cliente de API envia a identidade como JWT assinado pelo canal servidor-a-servidor;
-        // a API valida a conta e usa o claim para filtrar todas as consultas.
         await CarregarAsync();
     }
 
@@ -301,8 +122,13 @@
         {
             _dashboardModule = await JS.InvokeAsync<IJSObjectReference>("import", "./dashboard.js");
             var salva = await _dashboardModule.InvokeAsync<string[]>("loadChartOrder");
-            if (salva.Length == GraficosValidos.Length && salva.Distinct().Count() == GraficosValidos.Length && salva.All(GraficosValidos.Contains))
+            if (salva.Length == GraficosValidos.Length &&
+                salva.Distinct().Count() == GraficosValidos.Length &&
+                salva.All(GraficosValidos.Contains))
+            {
                 _ordemGraficos = salva.ToList();
+            }
+
             _dashboardReference = DotNetObjectReference.Create(this);
             _transactionUpdatesSubscription = await _dashboardModule.InvokeAsync<int>(
                 "subscribeToTransactionUpdates", _dashboardReference);
@@ -314,27 +140,20 @@
         }
     }
 
-    private string OrdemCss(string grafico) => $"order: {_ordemGraficos.IndexOf(grafico)};";
+    private int IndiceGrafico(string grafico) => _ordemGraficos.IndexOf(grafico);
 
-    private RenderFragment ControlesOrdem(string grafico) => @<div class="chart-order-controls" role="group" aria-label="Reordenar gráfico">
-        <button type="button" class="chart-order-button" @onclick="() => MoverGraficoAsync(grafico, -1)" disabled="@(_ordemGraficos.IndexOf(grafico) == 0)" aria-label="Mover @NomeGrafico(grafico) para cima" title="Mover para cima">↑</button>
-        <button type="button" class="chart-order-button" @onclick="() => MoverGraficoAsync(grafico, 1)" disabled="@(_ordemGraficos.IndexOf(grafico) == _ordemGraficos.Count - 1)" aria-label="Mover @NomeGrafico(grafico) para baixo" title="Mover para baixo">↓</button>
-    </div>;
-
-    private static string NomeGrafico(string grafico) => grafico switch
+    private bool PodeMover(string grafico, int deslocamento)
     {
-        "flow" => "Receitas, despesas e saldo do mês",
-        "revenue" => "Receitas",
-        "expenses" => "Despesas",
-        "balance" => "Saldo",
-        _ => "gráfico"
-    };
+        var novoIndice = IndiceGrafico(grafico) + deslocamento;
+        return novoIndice >= 0 && novoIndice < _ordemGraficos.Count;
+    }
 
     private async Task MoverGraficoAsync(string grafico, int deslocamento)
     {
-        var indice = _ordemGraficos.IndexOf(grafico);
+        var indice = IndiceGrafico(grafico);
         var novoIndice = indice + deslocamento;
         if (indice < 0 || novoIndice < 0 || novoIndice >= _ordemGraficos.Count) return;
+
         (_ordemGraficos[indice], _ordemGraficos[novoIndice]) = (_ordemGraficos[novoIndice], _ordemGraficos[indice]);
         if (_dashboardModule is not null)
             await _dashboardModule.InvokeVoidAsync("saveChartOrder", _ordemGraficos);
@@ -372,6 +191,7 @@
                 var extratoTask = Api.ObterTransacoesAsync(1, 5, null, null, null);
                 var evolucaoTask = Api.ObterEvolucaoMensalAsync();
                 await Task.WhenAll(saldoTask, extratoTask, evolucaoTask);
+
                 _saldo = await saldoTask;
                 var extrato = await extratoTask;
                 _evolucao = await evolucaoTask;
@@ -394,160 +214,4 @@
             _carregarSemaforo.Release();
         }
     }
-
-    private decimal MinimoFluxo => Math.Min(0m, _evolucao?.Meses.SelectMany(ponto => new[] { ponto.Receitas, ponto.Despesas, SaldoDoMes(ponto) }).DefaultIfEmpty(0m).Min() ?? 0m);
-    private decimal MaximoFluxo => Math.Max(0m, _evolucao?.Meses.SelectMany(ponto => new[] { ponto.Receitas, ponto.Despesas, SaldoDoMes(ponto) }).DefaultIfEmpty(0m).Max() ?? 0m);
-    private decimal MaximoDespesa => _evolucao?.Meses.Select(ponto => ponto.Despesas).DefaultIfEmpty(0m).Max() ?? 0m;
-    private decimal TotalReceitasPeriodo => _evolucao?.Meses.Sum(ponto => ponto.Receitas) ?? 0m;
-    private double PercentualReceita(decimal valor) => TotalReceitasPeriodo <= 0 ? 0 : (double)(valor / TotalReceitasPeriodo) * 100d;
-    private string CorFatia(int indice) => CoresFatia[indice % CoresFatia.Length];
-    private string FatiaReceitasStyle
-    {
-        get
-        {
-            var acumulado = 0d;
-            var faixas = new List<string>();
-            for (var indice = 0; indice < _evolucao!.Meses.Count; indice++)
-            {
-                var inicio = acumulado;
-                acumulado = indice == _evolucao.Meses.Count - 1 ? 100d : Math.Min(100d, acumulado + PercentualReceita(_evolucao.Meses[indice].Receitas));
-                faixas.Add($"{CorFatia(indice)} {SvgNumero(inicio)}% {SvgNumero(acumulado)}%");
-            }
-
-            return $"conic-gradient({string.Join(", ", faixas)})";
-        }
-    }
-    private double AlturaDespesaPercentual(decimal valor) => MaximoDespesa <= 0 ? 0 : (double)(valor / MaximoDespesa) * 100d;
-    private double YFluxo(decimal valor)
-    {
-        var intervalo = MaximoFluxo - MinimoFluxo;
-        return intervalo == 0 ? 134 : 224 - (double)((valor - MinimoFluxo) / intervalo) * 180;
-    }
-    private decimal ValorNoNivelFluxo(int nivel) => MaximoFluxo - (MaximoFluxo - MinimoFluxo) * nivel / 4m;
-    private double YSaldo(decimal valor)
-    {
-        var saldos = _evolucao?.Meses.Select(ponto => ponto.Saldo).ToArray() ?? [];
-        if (saldos.Length == 0) return 126;
-        var minimo = Math.Min(0m, saldos.Min());
-        var maximo = Math.Max(0m, saldos.Max());
-        var intervalo = maximo - minimo;
-        return intervalo == 0 ? 126 : 224 - (double)((valor - minimo) / intervalo) * 180;
-    }
-    private decimal SaldoNoNivel(int nivel)
-    {
-        var saldos = _evolucao?.Meses.Select(ponto => ponto.Saldo).ToArray() ?? [];
-        if (saldos.Length == 0) return 0m;
-        var minimo = Math.Min(0m, saldos.Min());
-        var maximo = Math.Max(0m, saldos.Max());
-        return maximo - (maximo - minimo) * nivel / 4m;
-    }
-    private string PontosFluxo(Func<PontoEvolucaoFinanceiraDto, decimal> seletor) =>
-        string.Join(" ", _evolucao!.Meses.Select((ponto, indice) => $"{92 + indice * 118},{YFluxo(seletor(ponto)).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}"));
-    private string PontosSaldoComparativo() =>
-        string.Join(" ", _evolucao!.Meses.Select((ponto, indice) => $"{92 + indice * 118},{SvgNumero(YFluxo(SaldoDoMes(ponto)))}"));
-    private static decimal SaldoDoMes(PontoEvolucaoFinanceiraDto ponto) => ponto.Receitas - ponto.Despesas;
-    private string PontosSaldo() =>
-        string.Join(" ", _evolucao!.Meses.Select((ponto, indice) => $"{92 + indice * 118},{YSaldo(ponto.Saldo).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}"));
-    private string PontosAreaSaldo()
-    {
-        var pontos = _evolucao!.Meses.Select((ponto, indice) => $"{92 + indice * 118},{SvgNumero(YSaldo(ponto.Saldo))}").ToList();
-        if (pontos.Count == 0) return string.Empty;
-        var linhaZero = SvgNumero(YSaldo(0m));
-        return $"92,{linhaZero} {string.Join(" ", pontos)} {92 + (pontos.Count - 1) * 118},{linhaZero}";
-    }
-    private static string SvgNumero(double valor) => valor.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-    private static string NomeMes(DateOnly mes) => mes.ToString("MMM", Cultura).TrimEnd('.');
-
-    private IReadOnlyList<GrupoHoverFluxo> ObterGruposHoverFluxo(PontoEvolucaoFinanceiraDto ponto, int indice, double x)
-    {
-        var mes = NomeMes(ponto.Mes);
-        var itens = new[]
-        {
-            new ItemHoverFluxo("income", "Receita", "income-point", "#22c55e", ponto.Receitas, x, YFluxo(ponto.Receitas), $"Receita: {ponto.Receitas.ToString("C", Cultura)}"),
-            new ItemHoverFluxo("expense", "Despesa", "expense-point", "#f87171", ponto.Despesas, x, YFluxo(ponto.Despesas), $"Despesa: {ponto.Despesas.ToString("C", Cultura)}"),
-            new ItemHoverFluxo("balance", "Saldo do mês", "balance-point", "#60a5fa", SaldoDoMes(ponto), x, YFluxo(SaldoDoMes(ponto)), $"Saldo do mês: {SaldoDoMes(ponto).ToString("C", Cultura)}")
-        }
-        .OrderBy(item => item.Y)
-        .ThenBy(item => item.Chave)
-        .ToList();
-
-        var clusters = new List<List<ItemHoverFluxo>>();
-        foreach (var item in itens)
-        {
-            if (clusters.Count == 0 || item.Y - clusters[^1][^1].Y > 14d)
-                clusters.Add([item]);
-            else
-                clusters[^1].Add(item);
-        }
-
-        var totalMeses = _evolucao!.Meses.Count;
-        var resultado = new List<GrupoHoverFluxo>(clusters.Count);
-        foreach (var cluster in clusters)
-        {
-            var ajustados = cluster;
-            if (cluster.Count == 2 && Math.Abs(cluster[0].Y - cluster[1].Y) <= 8d)
-            {
-                ajustados = [cluster[0] with { X = x - 3.5d }, cluster[1] with { X = x + 3.5d }];
-            }
-            else if (cluster.Count == 3 && cluster.Max(i => i.Y) - cluster.Min(i => i.Y) <= 12d)
-            {
-                ajustados = [cluster[0] with { X = x - 4.5d }, cluster[1] with { X = x }, cluster[2] with { X = x + 4.5d }];
-            }
-
-            var minY = ajustados.Min(i => i.Y);
-            var maxY = ajustados.Max(i => i.Y);
-            var centroY = (minY + maxY) / 2d;
-            const double cardWidth = 176d;
-            var cardHeight = 10d + ajustados.Count * 16d;
-            var cardX = indice == 0
-                ? x - 14d
-                : indice == totalMeses - 1
-                    ? x - cardWidth + 14d
-                    : x - cardWidth / 2d;
-            var cardY = minY - cardHeight - 10d >= 6d
-                ? minY - cardHeight - 10d
-                : maxY + 10d;
-            var tooltipNativo = $"{mes} · {string.Join(" | ", ajustados.Select(i => i.TextoHover))}";
-            resultado.Add(new GrupoHoverFluxo(ajustados, centroY, cardX, cardY, cardWidth, cardHeight, tooltipNativo));
-        }
-
-        return resultado;
-    }
-
-    private GrupoHoverFluxo ObterGrupoHoverSaldo(PontoEvolucaoFinanceiraDto ponto, int indice, double x)
-    {
-        var y = YSaldo(ponto.Saldo);
-        var item = new ItemHoverFluxo("balance", "Saldo acumulado", "balance-point", "#60a5fa", ponto.Saldo, x, y, $"Saldo acumulado: {ponto.Saldo.ToString("C", Cultura)}");
-        var totalMeses = _evolucao!.Meses.Count;
-        const double cardWidth = 198d;
-        const double cardHeight = 26d;
-        var cardX = indice == 0
-            ? x - 14d
-            : indice == totalMeses - 1
-                ? x - cardWidth + 14d
-                : x - cardWidth / 2d;
-        var cardY = y - cardHeight - 10d >= 6d
-            ? y - cardHeight - 10d
-            : y + 10d;
-        return new GrupoHoverFluxo([item], y, cardX, cardY, cardWidth, cardHeight, string.Empty);
-    }
-
-    private sealed record ItemHoverFluxo(
-        string Chave,
-        string Nome,
-        string ClassePonto,
-        string CorIndicador,
-        decimal Valor,
-        double X,
-        double Y,
-        string TextoHover);
-
-    private sealed record GrupoHoverFluxo(
-        IReadOnlyList<ItemHoverFluxo> Marcadores,
-        double CentroY,
-        double CardX,
-        double CardY,
-        double CardWidth,
-        double CardHeight,
-        string TooltipNativo);
 }

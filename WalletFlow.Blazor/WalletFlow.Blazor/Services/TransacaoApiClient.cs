@@ -1,15 +1,7 @@
 using System.Globalization;
-using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Security.Claims;
-using System.Text;
-using Microsoft.AspNetCore.SignalR;
-using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.IdentityModel.Tokens;
-using Microsoft.JSInterop;
-using WalletFlow.Blazor.Components.Layout;
 using WalletFlow.Blazor.DTOs;
 using WalletFlow.Blazor.Enums;
 using AlertaOrcamentoDto = WalletFlow.Application.DTOs.AlertaOrcamentoDto;
@@ -21,9 +13,8 @@ namespace WalletFlow.Blazor.Services;
 public sealed class TransacaoApiClient(
     HttpClient httpClient,
     IConfiguration configuration,
-    AuthenticationStateProvider authenticationStateProvider,
-    IHubContext<BudgetAlertsHub> alertHub,
-    IJSRuntime jsRuntime,
+    JwtUserTokenFactory tokenFactory,
+    BudgetAlertNotifier alertNotifier,
     ILogger<TransacaoApiClient> logger)
 {
     private static readonly HttpRequestOptionsKey<string> UserIdOption = new("WalletFlow.UserId");
@@ -61,7 +52,7 @@ public sealed class TransacaoApiClient(
         using var request = await CreateAuthenticatedRequestAsync(
             HttpMethod.Get, $"{caminho}?{string.Join('&', parametros)}", cancellationToken);
         using var response = await httpClient.SendAsync(request, cancellationToken);
-        await GarantirSucessoAsync(response, cancellationToken);
+        await GarantirSucessoAsync(response);
 
         return await response.Content.ReadFromJsonAsync<ResultadoPaginadoDto<TransacaoRespostaDto>>(
                    cancellationToken: cancellationToken)
@@ -95,13 +86,14 @@ public sealed class TransacaoApiClient(
         using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Post, "api/Transacao", cancellationToken);
         request.Content = JsonContent.Create(transacao);
         using var response = await httpClient.SendAsync(request, cancellationToken);
-        await GarantirSucessoAsync(response, cancellationToken);
+        await GarantirSucessoAsync(response);
 
         var criada = await response.Content.ReadFromJsonAsync<TransacaoRespostaDto>(
                    cancellationToken: cancellationToken)
                ?? throw new InvalidOperationException("A API não retornou a transação criada.");
-        await NotificarTransacoesAtualizadasAsync(UserIdDaRequisicao(request), cancellationToken);
-        await VerificarEPublicarAlertaAsync(UserIdDaRequisicao(request), cancellationToken);
+        var userId = UserIdDaRequisicao(request);
+        await alertNotifier.NotifyTransactionsUpdatedAsync(userId, cancellationToken);
+        await VerificarEPublicarAlertaAsync(userId, cancellationToken);
         return criada;
     }
 
@@ -112,7 +104,7 @@ public sealed class TransacaoApiClient(
         using var request = await CreateAuthenticatedRequestAsync(
             HttpMethod.Get, $"api/Transacao/{id.ToString(CultureInfo.InvariantCulture)}", cancellationToken);
         using var response = await httpClient.SendAsync(request, cancellationToken);
-        await GarantirSucessoAsync(response, cancellationToken);
+        await GarantirSucessoAsync(response);
 
         return await response.Content.ReadFromJsonAsync<TransacaoRespostaDto>(
                    cancellationToken: cancellationToken)
@@ -128,9 +120,11 @@ public sealed class TransacaoApiClient(
             HttpMethod.Put, $"api/Transacao/{id.ToString(CultureInfo.InvariantCulture)}", cancellationToken);
         request.Content = JsonContent.Create(transacao);
         using var response = await httpClient.SendAsync(request, cancellationToken);
-        await GarantirSucessoAsync(response, cancellationToken);
-        await NotificarTransacoesAtualizadasAsync(UserIdDaRequisicao(request), cancellationToken);
-        await VerificarEPublicarAlertaAsync(UserIdDaRequisicao(request), cancellationToken);
+        await GarantirSucessoAsync(response);
+
+        var userId = UserIdDaRequisicao(request);
+        await alertNotifier.NotifyTransactionsUpdatedAsync(userId, cancellationToken);
+        await VerificarEPublicarAlertaAsync(userId, cancellationToken);
     }
 
     public async Task ExcluirTransacaoAsync(int id, CancellationToken cancellationToken = default)
@@ -138,9 +132,11 @@ public sealed class TransacaoApiClient(
         using var request = await CreateAuthenticatedRequestAsync(
             HttpMethod.Delete, $"api/Transacao/{id.ToString(CultureInfo.InvariantCulture)}", cancellationToken);
         using var response = await httpClient.SendAsync(request, cancellationToken);
-        await GarantirSucessoAsync(response, cancellationToken);
-        await NotificarTransacoesAtualizadasAsync(UserIdDaRequisicao(request), cancellationToken);
-        await VerificarEPublicarAlertaAsync(UserIdDaRequisicao(request), cancellationToken);
+        await GarantirSucessoAsync(response);
+
+        var userId = UserIdDaRequisicao(request);
+        await alertNotifier.NotifyTransactionsUpdatedAsync(userId, cancellationToken);
+        await VerificarEPublicarAlertaAsync(userId, cancellationToken);
     }
 
     public async Task<ExtratoImportacaoPreviaDto> AnalisarExtratoAsync(
@@ -152,7 +148,7 @@ public sealed class TransacaoApiClient(
         using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Post, "api/Transacao/importacao/previa", cancellationToken);
         using var multipart = new MultipartFormDataContent();
         using var fileContent = new StreamContent(arquivo);
-        fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue(
             string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType);
         multipart.Add(fileContent, "arquivo", Path.GetFileName(nomeArquivo));
         request.Content = multipart;
@@ -172,9 +168,11 @@ public sealed class TransacaoApiClient(
         await GarantirSucessoImportacaoAsync(response, cancellationToken);
         var resultado = await response.Content.ReadFromJsonAsync<ExtratoImportacaoResultadoDto>(cancellationToken: cancellationToken)
             ?? throw new InvalidOperationException("A API não retornou o resultado da importação.");
-        if (resultado.Importados > 0)
-            await NotificarTransacoesAtualizadasAsync(UserIdDaRequisicao(request), cancellationToken);
+
         var userId = UserIdDaRequisicao(request);
+        if (resultado.Importados > 0)
+            await alertNotifier.NotifyTransactionsUpdatedAsync(userId, cancellationToken);
+
         var periodos = confirmacao.Lancamentos
             .Select(item => TimeZoneInfo.ConvertTime(item.Data, _timeZone))
             .Select(data => (data.Year, data.Month))
@@ -182,6 +180,7 @@ public sealed class TransacaoApiClient(
             .Distinct();
         foreach (var (ano, mes) in periodos)
             await VerificarEPublicarAlertaAsync(userId, ano, mes, cancellationToken);
+
         return resultado;
     }
 
@@ -189,7 +188,7 @@ public sealed class TransacaoApiClient(
     {
         using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, $"api/Orcamento?ano={ano}&mes={mes}", cancellationToken);
         using var response = await httpClient.SendAsync(request, cancellationToken);
-        await GarantirSucessoAsync(response, cancellationToken);
+        await GarantirSucessoAsync(response);
         return await response.Content.ReadFromJsonAsync<OrcamentoMensalDto>(cancellationToken: cancellationToken)
             ?? throw new InvalidOperationException("A API não retornou os dados do orçamento.");
     }
@@ -199,24 +198,37 @@ public sealed class TransacaoApiClient(
         using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Put, $"api/Orcamento?ano={ano}&mes={mes}", cancellationToken);
         request.Content = JsonContent.Create(new AtualizarOrcamentoMensalDto(limite, modo, percentual));
         using var response = await httpClient.SendAsync(request, cancellationToken);
-        await GarantirSucessoAsync(response, cancellationToken);
+        await GarantirSucessoAsync(response);
         var saved = await response.Content.ReadFromJsonAsync<OrcamentoMensalDto>(cancellationToken: cancellationToken)
             ?? throw new InvalidOperationException("A API não retornou o orçamento salvo.");
         var alert = await VerificarEPublicarAlertaAsync(UserIdDaRequisicao(request), ano, mes, cancellationToken);
         return alert is not null ? saved with { AlertaEnviado = true } : saved;
     }
 
-    private async Task NotificarTransacoesAtualizadasAsync(string userId, CancellationToken cancellationToken)
+    public async Task<decimal> ObterSaldoAsync(CancellationToken cancellationToken = default)
     {
-        try
-        {
-            await alertHub.Clients.Group(BudgetAlertsHub.GroupName(userId))
-                .SendAsync("TransacoesAtualizadas", cancellationToken);
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Falha ao publicar a atualização de movimentações; a operação financeira foi concluída.");
-        }
+        using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, "api/Transacao/saldo", cancellationToken);
+        using var response = await httpClient.SendAsync(request, cancellationToken);
+        await GarantirSucessoAsync(response);
+
+        var resultado = await response.Content.ReadFromJsonAsync<SaldoRespostaDto>(
+            cancellationToken: cancellationToken);
+        return resultado?.SaldoConsolidado
+               ?? throw new InvalidOperationException("A API não retornou o saldo consolidado.");
+    }
+
+    public async Task<EvolucaoFinanceiraDto> ObterEvolucaoMensalAsync(CancellationToken cancellationToken = default)
+    {
+        var mesAtual = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, _timeZone).DateTime);
+        using var request = await CreateAuthenticatedRequestAsync(
+            HttpMethod.Get,
+            $"api/Transacao/evolucao-mensal?ano={mesAtual.Year.ToString(CultureInfo.InvariantCulture)}&mes={mesAtual.Month.ToString(CultureInfo.InvariantCulture)}",
+            cancellationToken);
+        using var response = await httpClient.SendAsync(request, cancellationToken);
+        await GarantirSucessoAsync(response);
+
+        return await response.Content.ReadFromJsonAsync<EvolucaoFinanceiraDto>(cancellationToken: cancellationToken)
+               ?? throw new InvalidOperationException("A API não retornou a evolução financeira.");
     }
 
     private (int Year, int Month) ObterPeriodoAtual()
@@ -250,56 +262,32 @@ public sealed class TransacaoApiClient(
 
             var alert = await response.Content.ReadFromJsonAsync<AlertaOrcamentoDto>(cancellationToken: cancellationToken);
             if (alert is not null)
-            {
-                await alertHub.Clients.Group(BudgetAlertsHub.GroupName(userId)).SendAsync("AlertaOrcamento", alert, cancellationToken);
-                try
-                {
-                    await jsRuntime.InvokeVoidAsync("walletFlowShowBudgetAlert", cancellationToken, alert);
-                }
-                catch (Exception)
-                {
-                    // Se o circuito interativo não estiver ativo, a entrega ocorre via SignalR Hub.
-                }
-            }
+                await alertNotifier.NotifyBudgetAlertAsync(userId, alert, cancellationToken);
             return alert;
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Falha ao publicar o alerta de orçamento; a operação financeira foi concluída.");
+            logger.LogWarning(ex, "Falha ao verificar o alerta de orçamento; a operação financeira foi concluída.");
             return null;
         }
+    }
+
+    private async Task<HttpRequestMessage> CreateAuthenticatedRequestAsync(
+        HttpMethod method,
+        string uri,
+        CancellationToken cancellationToken)
+    {
+        var jwt = await tokenFactory.CreateTokenAsync(cancellationToken);
+        var request = new HttpRequestMessage(method, uri);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", jwt.Token);
+        request.Options.Set(UserIdOption, jwt.UserId);
+        return request;
     }
 
     private static string UserIdDaRequisicao(HttpRequestMessage request) =>
         request.Options.TryGetValue(UserIdOption, out var userId)
             ? userId
             : throw new InvalidOperationException("A requisição não contém o usuário autenticado.");
-
-    public async Task<decimal> ObterSaldoAsync(CancellationToken cancellationToken = default)
-    {
-        using var request = await CreateAuthenticatedRequestAsync(HttpMethod.Get, "api/Transacao/saldo", cancellationToken);
-        using var response = await httpClient.SendAsync(request, cancellationToken);
-        await GarantirSucessoAsync(response, cancellationToken);
-
-        var resultado = await response.Content.ReadFromJsonAsync<SaldoRespostaDto>(
-            cancellationToken: cancellationToken);
-        return resultado?.SaldoConsolidado
-               ?? throw new InvalidOperationException("A API não retornou o saldo consolidado.");
-    }
-
-    public async Task<EvolucaoFinanceiraDto> ObterEvolucaoMensalAsync(CancellationToken cancellationToken = default)
-    {
-        var mesAtual = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, _timeZone).DateTime);
-        using var request = await CreateAuthenticatedRequestAsync(
-            HttpMethod.Get,
-            $"api/Transacao/evolucao-mensal?ano={mesAtual.Year.ToString(CultureInfo.InvariantCulture)}&mes={mesAtual.Month.ToString(CultureInfo.InvariantCulture)}",
-            cancellationToken);
-        using var response = await httpClient.SendAsync(request, cancellationToken);
-        await GarantirSucessoAsync(response, cancellationToken);
-
-        return await response.Content.ReadFromJsonAsync<EvolucaoFinanceiraDto>(cancellationToken: cancellationToken)
-               ?? throw new InvalidOperationException("A API não retornou a evolução financeira.");
-    }
 
     private static string InicioDoDiaUtc(DateOnly data, TimeZoneInfo timeZone) =>
         new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(
@@ -311,46 +299,10 @@ public sealed class TransacaoApiClient(
             data.ToDateTime(TimeOnly.MaxValue, DateTimeKind.Unspecified), timeZone), TimeSpan.Zero)
         .ToString("O", CultureInfo.InvariantCulture);
 
-    private async Task<HttpRequestMessage> CreateAuthenticatedRequestAsync(
-        HttpMethod method,
-        string uri,
-        CancellationToken cancellationToken)
-    {
-        var authenticationState = await authenticationStateProvider.GetAuthenticationStateAsync();
-        var userId = authenticationState.User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (string.IsNullOrWhiteSpace(userId))
-            throw new UnauthorizedAccessException("É necessário entrar para acessar suas transações.");
-
-        var signingKey = configuration["Authentication:Jwt:SigningKey"];
-        var issuer = configuration["Authentication:Jwt:Issuer"];
-        var audience = configuration["Authentication:Jwt:Audience"];
-        if (string.IsNullOrWhiteSpace(signingKey) || Encoding.UTF8.GetByteCount(signingKey) < 32 ||
-            string.IsNullOrWhiteSpace(issuer) || string.IsNullOrWhiteSpace(audience))
-            throw new InvalidOperationException("A configuração de autenticação JWT do host Blazor está incompleta.");
-
-        var now = DateTime.UtcNow;
-        var signingCredentials = new SigningCredentials(
-            new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey)),
-            SecurityAlgorithms.HmacSha256);
-        var token = new JwtSecurityToken(
-            issuer,
-            audience,
-            [new Claim(JwtRegisteredClaimNames.Sub, userId)],
-            now,
-            now.AddMinutes(3),
-            signingCredentials);
-        var tokenValue = new JwtSecurityTokenHandler().WriteToken(token);
-
-        var request = new HttpRequestMessage(method, uri);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokenValue);
-        request.Options.Set(UserIdOption, userId);
-        return request;
-    }
-
-    private static async Task GarantirSucessoAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    private static Task GarantirSucessoAsync(HttpResponseMessage response)
     {
         if (response.IsSuccessStatusCode)
-            return;
+            return Task.CompletedTask;
 
         var mensagem = response.StatusCode switch
         {

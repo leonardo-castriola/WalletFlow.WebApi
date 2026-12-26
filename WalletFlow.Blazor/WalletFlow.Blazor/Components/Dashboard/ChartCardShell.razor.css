@@ -1,0 +1,16 @@
+.chart-card { min-width: 0; }
+.chart-heading { align-items: flex-start; display: flex; gap: .75rem; justify-content: space-between; margin-bottom: .75rem; }
+.chart-heading-actions { align-items: center; display: inline-flex; flex: 0 0 auto; gap: .65rem; }
+.chart-order-controls { display: inline-flex; gap: .25rem; }
+.chart-order-button { align-items: center; background: #fff; border: 1px solid #d9e0e9; border-radius: .4rem; color: #475569; cursor: pointer; display: inline-flex; font-size: .9rem; height: 1.8rem; justify-content: center; line-height: 1; width: 1.8rem; }
+.chart-order-button:hover:not(:disabled) { background: #f1f5f9; border-color: #aab8ca; color: #182230; }
+.chart-order-button:focus-visible { outline: 2px solid #3569d4; outline-offset: 2px; }
+.chart-order-button:disabled { cursor: default; opacity: .4; }
+.chart-heading h2 { font-size: 1.1rem; margin: 0; }
+.chart-period { color: #64748b; font-size: .78rem; white-space: nowrap; }
+@media (max-width: 700px) {
+    .revenue-pie-card { grid-column: auto; }
+    .chart-heading { align-items: flex-start; }
+    .chart-heading-actions { align-items: flex-end; flex-direction: column; gap: .4rem; }
+    .chart-period { font-size: .7rem; }
+}

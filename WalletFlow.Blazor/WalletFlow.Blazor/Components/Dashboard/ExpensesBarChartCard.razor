@@ -1,0 +1,52 @@
+@using System.Globalization
+@using WalletFlow.Blazor.DTOs
+@using WalletFlow.Blazor.Services
+
+<ChartCardShell Eyebrow="DESPESAS"
+                Title="Despesas por período"
+                AccessibleName="Despesas"
+                OrderIndex="OrderIndex"
+                CanMoveUp="CanMoveUp"
+                CanMoveDown="CanMoveDown"
+                OnMoveUp="OnMoveUp"
+                OnMoveDown="OnMoveDown">
+    @if (Carregando)
+    {
+        <p class="empty-state" role="status">Carregando gráfico...</p>
+    }
+    else if (Meses.Count == 0 || !PossuiTransacoes)
+    {
+        <p class="empty-state">Cadastre transações para visualizar os gráficos.</p>
+    }
+    else
+    {
+        <div class="chart-legend"><span><i class="legend-dot expense-dot"></i>Despesas</span></div>
+        <div class="chart-scroll">
+            <div class="expense-chart" role="img" aria-label="Despesas mensais nos últimos seis meses">
+                @foreach (var ponto in Meses)
+                {
+                    var alturaPercentual = DashboardChartCalculator.AlturaDespesaPercentual(Meses, ponto.Despesas);
+                    <div class="expense-column">
+                        <span class="expense-amount">@ponto.Despesas.ToString("C0", DashboardChartCalculator.CulturaPtBr)</span>
+                        <div class="expense-track" aria-hidden="true">
+                            <div class="expense-bar" style="height: @($"{alturaPercentual.ToString("0.##", CultureInfo.InvariantCulture)}%")"></div>
+                        </div>
+                        <span class="expense-month">@DashboardChartCalculator.NomeMes(ponto.Mes)</span>
+                    </div>
+                }
+            </div>
+        </div>
+        <p class="chart-note">Os valores aparecem acima das barras; a altura é proporcional à maior despesa do período.</p>
+    }
+</ChartCardShell>
+
+@code {
+    [Parameter] public bool Carregando { get; set; }
+    [Parameter] public bool PossuiTransacoes { get; set; }
+    [Parameter] public IReadOnlyList<PontoEvolucaoFinanceiraDto> Meses { get; set; } = [];
+    [Parameter] public int OrderIndex { get; set; }
+    [Parameter] public bool CanMoveUp { get; set; }
+    [Parameter] public bool CanMoveDown { get; set; }
+    [Parameter] public EventCallback OnMoveUp { get; set; }
+    [Parameter] public EventCallback OnMoveDown { get; set; }
+}

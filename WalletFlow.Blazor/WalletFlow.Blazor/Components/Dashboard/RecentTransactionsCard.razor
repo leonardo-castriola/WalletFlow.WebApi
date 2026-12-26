@@ -1,0 +1,53 @@
+@using WalletFlow.Blazor.DTOs
+@using WalletFlow.Blazor.Services
+
+<section class="panel transactions-panel dashboard-transactions">
+    <div class="section-heading">
+        <div>
+            <p class="eyebrow">ATIVIDADE RECENTE</p>
+            <h2>Últimas transações</h2>
+        </div>
+        <button class="btn btn-link" @onclick="OnViewAll">Ver extrato completo</button>
+    </div>
+
+    @if (Carregando)
+    {
+        <p class="empty-state" role="status">Carregando movimentações...</p>
+    }
+    else if (Transacoes.Count == 0)
+    {
+        <p class="empty-state">Ainda não há transações cadastradas.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table transaction-table align-middle">
+                <thead>
+                    <tr>
+                        <th>Descrição</th>
+                        <th>Data</th>
+                        <th>Tipo</th>
+                        <th class="text-end">Valor</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var transacao in Transacoes)
+                    {
+                        <tr>
+                            <td class="transaction-description">@transacao.Descricao</td>
+                            <td>@transacao.DataCadastro.ToLocalTime().ToString("dd/MM/yyyy", DashboardChartCalculator.CulturaPtBr)</td>
+                            <td><span class="type-pill @(transacao.TipoFormatado == "Receita" ? "income" : "expense")">@transacao.TipoFormatado</span></td>
+                            <td class="text-end transaction-value">@transacao.Valor.ToString("C", DashboardChartCalculator.CulturaPtBr)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter] public bool Carregando { get; set; }
+    [Parameter] public IReadOnlyList<TransacaoRespostaDto> Transacoes { get; set; } = [];
+    [Parameter] public EventCallback OnViewAll { get; set; }
+}

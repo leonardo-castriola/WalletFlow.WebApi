@@ -1,0 +1,47 @@
+@using WalletFlow.Blazor.DTOs
+@using WalletFlow.Blazor.Services
+
+<ChartCardShell Eyebrow="RECEITAS"
+                Title="Participação por mês"
+                AccessibleName="Receitas"
+                ExtraCssClass="revenue-pie-card"
+                OrderIndex="OrderIndex"
+                CanMoveUp="CanMoveUp"
+                CanMoveDown="CanMoveDown"
+                OnMoveUp="OnMoveUp"
+                OnMoveDown="OnMoveDown">
+    @if (Carregando)
+    {
+        <p class="empty-state" role="status">Carregando gráfico...</p>
+    }
+    else if (Meses.Count == 0 || DashboardChartCalculator.TotalReceitasPeriodo(Meses) <= 0)
+    {
+        <p class="empty-state">Não há receitas nos últimos seis meses para exibir.</p>
+    }
+    else
+    {
+        <div class="revenue-pie-layout">
+            <div class="revenue-pie" style="background: @DashboardChartCalculator.FatiaReceitasStyle(Meses)" role="img" aria-label="Gráfico de pizza com a participação das receitas de cada mês nos últimos seis meses"></div>
+            <ul class="revenue-pie-legend" aria-label="Receitas por mês">
+                @for (var indice = 0; indice < Meses.Count; indice++)
+                {
+                    var ponto = Meses[indice];
+                    <li>
+                        <span class="pie-legend-name"><i class="pie-swatch" style="background: @DashboardChartCalculator.CorFatia(indice)"></i>@DashboardChartCalculator.NomeMes(ponto.Mes)</span>
+                        <span class="pie-legend-value">@ponto.Receitas.ToString("C0", DashboardChartCalculator.CulturaPtBr) <small>(@DashboardChartCalculator.PercentualReceita(Meses, ponto.Receitas).ToString("0.#", DashboardChartCalculator.CulturaPtBr)%)</small></span>
+                    </li>
+                }
+            </ul>
+        </div>
+    }
+</ChartCardShell>
+
+@code {
+    [Parameter] public bool Carregando { get; set; }
+    [Parameter] public IReadOnlyList<PontoEvolucaoFinanceiraDto> Meses { get; set; } = [];
+    [Parameter] public int OrderIndex { get; set; }
+    [Parameter] public bool CanMoveUp { get; set; }
+    [Parameter] public bool CanMoveDown { get; set; }
+    [Parameter] public EventCallback OnMoveUp { get; set; }
+    [Parameter] public EventCallback OnMoveDown { get; set; }
+}

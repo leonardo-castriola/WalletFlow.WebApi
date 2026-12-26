@@ -1,0 +1,29 @@
+<section class="panel chart-card @ExtraCssClass" style="order: @OrderIndex;">
+    <div class="chart-heading">
+        <div>
+            <p class="eyebrow">@Eyebrow</p>
+            <h2>@Title</h2>
+        </div>
+        <div class="chart-heading-actions">
+            <span class="chart-period">Últimos 6 meses</span>
+            <div class="chart-order-controls" role="group" aria-label="Reordenar gráfico">
+                <button type="button" class="chart-order-button" @onclick="OnMoveUp" disabled="@(!CanMoveUp)" aria-label="Mover @AccessibleName para cima" title="Mover para cima">↑</button>
+                <button type="button" class="chart-order-button" @onclick="OnMoveDown" disabled="@(!CanMoveDown)" aria-label="Mover @AccessibleName para baixo" title="Mover para baixo">↓</button>
+            </div>
+        </div>
+    </div>
+    @ChildContent
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Eyebrow { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string AccessibleName { get; set; } = string.Empty;
+    [Parameter] public string ExtraCssClass { get; set; } = string.Empty;
+    [Parameter] public int OrderIndex { get; set; }
+    [Parameter] public bool CanMoveUp { get; set; }
+    [Parameter] public bool CanMoveDown { get; set; }
+    [Parameter] public EventCallback OnMoveUp { get; set; }
+    [Parameter] public EventCallback OnMoveDown { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}
