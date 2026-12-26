@@ -189,4 +189,116 @@ public sealed class ApiBehaviorTests
         Assert.Contains(System.Net.IPAddress.Parse("172.28.0.10"), options.KnownProxies);
         Assert.Contains(System.Net.IPNetwork.Parse("172.28.0.0/24"), options.KnownIPNetworks);
     }
+
+    [Fact]
+    public async Task ImportacaoConsultaApenasJanelaDeDatasComMargemDeUmDia()
+    {
+        var spyRepository = new SpyTransacaoRepository();
+        var service = new TransacaoService(spyRepository, new NoOpFinanceiroService(), new ExtratoImportador());
+
+        // Arquivo sem linhas validas nao deve consultar o banco
+        var previaSemValidos = await service.AnalisarExtratoAsync("user-1", "invalido.csv", "Data;Descrição;Valor\ndata-ruim;Teste;10,00");
+        Assert.Empty(previaSemValidos.Lancamentos);
+        Assert.Empty(spyRepository.PeriodCalls);
+
+        // Previa com intervalo 2026-10-10 .. 2026-10-20 consulta [2026-10-09, 2026-10-21]
+        var csv = "Data;Descrição;Valor;Tipo\n2026-10-10;Mercado;50,00;Despesa\n2026-10-20;Salario;1000,00;Receita";
+        await service.AnalisarExtratoAsync("user-1", "extrato.csv", csv);
+
+        var chamadaPrevia = Assert.Single(spyRepository.PeriodCalls);
+        Assert.Equal("user-1", chamadaPrevia.UserId);
+        Assert.Equal(new DateTimeOffset(2026, 10, 9, 0, 0, 0, TimeSpan.Zero), chamadaPrevia.Inicio);
+        Assert.Equal(new DateTimeOffset(2026, 10, 21, 0, 0, 0, TimeSpan.Zero), chamadaPrevia.Fim);
+
+        // Confirmacao usa a mesma janela [min - 1 dia, max + 1 dia] e nunca chama ListarTodasAsync
+        await service.ImportarExtratoAsync("user-1", new WalletFlow.Application.DTOs.ExtratoImportacaoConfirmacaoDto
+        {
+            Lancamentos =
+            [
+                new() { Descricao = "Mercado", Valor = 50m, Tipo = TipoTransacao.Despesa, Data = new DateTimeOffset(2026, 10, 10, 3, 0, 0, TimeSpan.FromHours(-3)) },
+                new() { Descricao = "Salario", Valor = 1000m, Tipo = TipoTransacao.Receita, Data = new DateTimeOffset(2026, 10, 20, 0, 0, 0, TimeSpan.Zero) }
+            ]
+        });
+
+        Assert.Equal(2, spyRepository.PeriodCalls.Count);
+        var chamadaImportacao = spyRepository.PeriodCalls[1];
+        Assert.Equal(new DateTimeOffset(2026, 10, 9, 6, 0, 0, TimeSpan.Zero), chamadaImportacao.Inicio);
+        Assert.Equal(new DateTimeOffset(2026, 10, 21, 0, 0, 0, TimeSpan.Zero), chamadaImportacao.Fim);
+    }
+
+    [Fact]
+    public async Task ListarPorPeriodoNoSqliteRetornaApenasJanelaEDetectaDuplicataNaBordaDoDiaUtc()
+    {
+        await using var connection = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<WalletDbContext>().UseSqlite(connection).Options;
+        await using var context = new WalletDbContext(options);
+        await context.Database.EnsureCreatedAsync();
+
+        context.Users.AddRange(
+            new WalletUser { Id = "user-1", UserName = "user-1" },
+            new WalletUser { Id = "user-2", UserName = "user-2" });
+        await context.SaveChangesAsync();
+
+        context.Transacoes.AddRange(
+            new Transacao { UserId = "user-1", Descricao = "Antiga fora da janela", Valor = 10m, Tipo = TipoTransacao.Despesa, DataCadastro = new DateTimeOffset(2025, 1, 10, 12, 0, 0, TimeSpan.Zero) },
+            new Transacao { UserId = "user-1", Descricao = "Café noturno", Valor = 25.50m, Tipo = TipoTransacao.Despesa, DataCadastro = new DateTimeOffset(2026, 10, 15, 23, 55, 0, TimeSpan.Zero) },
+            new Transacao { UserId = "user-1", Descricao = "Futura fora da janela", Valor = 30m, Tipo = TipoTransacao.Despesa, DataCadastro = new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero) },
+            new Transacao { UserId = "user-2", Descricao = "Café noturno", Valor = 25.50m, Tipo = TipoTransacao.Despesa, DataCadastro = new DateTimeOffset(2026, 10, 15, 12, 0, 0, TimeSpan.Zero) });
+        await context.SaveChangesAsync();
+
+        var repository = new EfTransacaoRepository(context);
+        var naJanela = await repository.ListarPorPeriodoAsync(
+            "user-1",
+            new DateTimeOffset(2026, 10, 14, 0, 0, 0, TimeSpan.Zero),
+            new DateTimeOffset(2026, 10, 16, 0, 0, 0, TimeSpan.Zero));
+
+        var unica = Assert.Single(naJanela);
+        Assert.Equal("Café noturno", unica.Descricao);
+
+        var service = new TransacaoService(repository, new FinanceiroService(context), new ExtratoImportador());
+        var csv = "Data;Descrição;Valor;Tipo\n2026-10-15;Cafe noturno;25,50;Despesa\n2026-10-15;Padaria;12,00;Despesa";
+        var previa = await service.AnalisarExtratoAsync("user-1", "extrato.csv", csv);
+
+        Assert.Equal(1, previa.TotalDuplicados);
+        Assert.True(previa.Lancamentos[0].Duplicada);
+        Assert.False(previa.Lancamentos[1].Duplicada);
+    }
+
+    private sealed class SpyTransacaoRepository : ITransacaoRepository
+    {
+        public List<(string UserId, DateTimeOffset Inicio, DateTimeOffset Fim)> PeriodCalls { get; } = [];
+
+        public Task<IReadOnlyList<Transacao>> ListarTodasAsync(string userId, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("ListarTodasAsync não deveria ser chamado durante a importação.");
+
+        public Task<IReadOnlyList<Transacao>> ListarPorPeriodoAsync(string userId, DateTimeOffset dataInicio, DateTimeOffset dataFim, CancellationToken cancellationToken = default)
+        {
+            PeriodCalls.Add((userId, dataInicio, dataFim));
+            return Task.FromResult<IReadOnlyList<Transacao>>([]);
+        }
+
+        public Task<IReadOnlyList<WalletFlow.Application.DTOs.ResumoMensalTransacao>> ObterResumoMensalAsync(string userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<WalletFlow.Application.DTOs.ResumoMensalTransacao>>([]);
+
+        public Task<(IReadOnlyList<Transacao> Items, int TotalCount)> ListarAsync(string userId, int page, int pageSize, CancellationToken cancellationToken = default) =>
+            Task.FromResult<(IReadOnlyList<Transacao>, int)>(([], 0));
+
+        public Task<(IReadOnlyList<Transacao> Items, int TotalCount)> FiltrarAsync(string userId, TipoTransacao? tipo, DateTimeOffset? dataInicio, DateTimeOffset? dataFim, int page, int pageSize, CancellationToken cancellationToken = default) =>
+            Task.FromResult<(IReadOnlyList<Transacao>, int)>(([], 0));
+
+        public Task<Transacao?> ObterAsync(string userId, int id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Transacao?>(null);
+
+        public Task AdicionarAsync(Transacao transacao, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task AdicionarVariosAsync(IReadOnlyCollection<Transacao> transacoes, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SalvarAlteracoesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task ExcluirAsync(Transacao transacao, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private sealed class NoOpFinanceiroService : IFinanceiroService
+    {
+        public Task<decimal> CalcularSaldoConsolidadoAsync(string userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(0m);
+    }
 }

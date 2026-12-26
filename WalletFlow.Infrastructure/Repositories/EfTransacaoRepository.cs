@@ -78,6 +78,23 @@ public sealed class EfTransacaoRepository : ITransacaoRepository
     public async Task<IReadOnlyList<Transacao>> ListarTodasAsync(string userId, CancellationToken cancellationToken = default) =>
         await context.Transacoes.AsNoTracking().Where(t => t.UserId == userId).ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<Transacao>> ListarPorPeriodoAsync(
+        string userId,
+        DateTimeOffset dataInicio,
+        DateTimeOffset dataFim,
+        CancellationToken cancellationToken = default)
+    {
+        var inicio = dataInicio.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        var fim = dataFim.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        return await context.Transacoes.FromSqlRaw(
+                "SELECT * FROM \"Transacoes\" WHERE \"UserId\" = @userId AND julianday(\"DataCadastro\") >= julianday(@inicio) AND julianday(\"DataCadastro\") <= julianday(@fim)",
+                new SqliteParameter("@userId", userId),
+                new SqliteParameter("@inicio", inicio),
+                new SqliteParameter("@fim", fim))
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task AdicionarAsync(Transacao transacao, CancellationToken cancellationToken = default)
     {
         context.Transacoes.Add(transacao);

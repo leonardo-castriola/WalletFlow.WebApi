@@ -98,8 +98,11 @@ public sealed class TransacaoService(
         var previa = extratoImportador.Analisar(nomeArquivo, conteudo);
         if (previa.Lancamentos.Count > MaximoLancamentos)
             throw new ArgumentException($"O arquivo contém mais de {MaximoLancamentos} lançamentos válidos. Divida o extrato em arquivos menores.");
+        if (previa.Lancamentos.Count == 0)
+            return previa;
 
-        var existentes = await repository.ListarTodasAsync(userId, cancellationToken);
+        var (inicio, fim) = ObterJanelaDeduplicacao(previa.Lancamentos.Select(item => item.Data));
+        var existentes = await repository.ListarPorPeriodoAsync(userId, inicio, fim, cancellationToken);
         var fingerprints = existentes.Select(t => ExtratoImportador.Fingerprint(t.Descricao, t.Valor, t.Tipo.ToString(), t.DataCadastro)).ToHashSet(StringComparer.Ordinal);
         var itens = previa.Lancamentos.Select(item =>
         {
@@ -114,15 +117,20 @@ public sealed class TransacaoService(
         if (dto.Lancamentos.Count is < 1 or > MaximoLancamentos)
             throw new ArgumentException($"Selecione de 1 a {MaximoLancamentos} lançamentos para importar.");
 
-        var existentes = await repository.ListarTodasAsync(userId, cancellationToken);
-        var fingerprints = existentes.Select(t => ExtratoImportador.Fingerprint(t.Descricao, t.Valor, t.Tipo.ToString(), t.DataCadastro)).ToHashSet(StringComparer.Ordinal);
-        var novos = new List<Transacao>();
-        var ignorados = 0;
         foreach (var item in dto.Lancamentos)
         {
             if (!Enum.IsDefined(item.Tipo) || item.Valor <= 0 || item.Valor > 99999999.99m || decimal.Round(item.Valor, 2) != item.Valor ||
                 string.IsNullOrWhiteSpace(item.Descricao) || item.Descricao.Length > 100)
                 throw new ArgumentException("Um ou mais lançamentos têm dados inválidos.");
+        }
+
+        var (inicio, fim) = ObterJanelaDeduplicacao(dto.Lancamentos.Select(item => item.Data));
+        var existentes = await repository.ListarPorPeriodoAsync(userId, inicio, fim, cancellationToken);
+        var fingerprints = existentes.Select(t => ExtratoImportador.Fingerprint(t.Descricao, t.Valor, t.Tipo.ToString(), t.DataCadastro)).ToHashSet(StringComparer.Ordinal);
+        var novos = new List<Transacao>();
+        var ignorados = 0;
+        foreach (var item in dto.Lancamentos)
+        {
             var data = item.Data.ToUniversalTime();
             var fingerprint = ExtratoImportador.Fingerprint(item.Descricao, item.Valor, item.Tipo.ToString(), data);
             if (!fingerprints.Add(fingerprint)) { ignorados++; continue; }
@@ -130,6 +138,26 @@ public sealed class TransacaoService(
         }
         if (novos.Count > 0) await repository.AdicionarVariosAsync(novos, cancellationToken);
         return new ExtratoImportacaoResultadoDto(novos.Count, ignorados);
+    }
+
+    private static (DateTimeOffset Inicio, DateTimeOffset Fim) ObterJanelaDeduplicacao(IEnumerable<DateTimeOffset> datas)
+    {
+        DateTimeOffset? min = null;
+        DateTimeOffset? max = null;
+        foreach (var raw in datas)
+        {
+            var utc = raw.ToUniversalTime();
+            if (min is null || utc < min.Value) min = utc;
+            if (max is null || utc > max.Value) max = utc;
+        }
+
+        var inicio = min!.Value > DateTimeOffset.MinValue.AddDays(1)
+            ? min.Value.AddDays(-1)
+            : DateTimeOffset.MinValue;
+        var fim = max!.Value < DateTimeOffset.MaxValue.AddDays(-1)
+            ? max.Value.AddDays(1)
+            : DateTimeOffset.MaxValue;
+        return (inicio, fim);
     }
 
     private static ResultadoPaginadoDto<TransacaoRespostaDto> CriarPagina(IReadOnlyList<Transacao> items, int totalCount, int page, int pageSize) => new()
