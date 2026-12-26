@@ -100,14 +100,16 @@ main {
 .page { min-height: 100vh; }
 .main-column { min-width: 0; }
 .sidebar {
-    background: linear-gradient(165deg, #101d36 0%, #172b4d 58%, #1c3961 100%);
-    box-shadow: 8px 0 28px rgb(16 24 40 / 8%);
+    background: linear-gradient(175deg, #091521 0%, #0f2533 62%, #11383c 100%);
+    box-shadow: 8px 0 28px rgb(15 23 42 / 10%);
     z-index: 2;
 }
 .top-row {
-    background: rgb(255 255 255 / 88%);
-    border-bottom: 1px solid #e4e7ec;
-    color: #667085;
+    background: rgb(255 255 255 / 86%);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid #e2e8f0;
+    color: #64748b;
     display: flex;
     align-items: center;
     gap: .5rem;
@@ -115,9 +117,24 @@ main {
     justify-content: space-between;
     padding: .35rem clamp(.75rem, 3vw, 2.5rem);
 }
-.topbar-title { font-size: .82rem; font-weight: 600; margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.topbar-subtitle span { color: #98a2b3; margin: 0 .45rem; }
-.topbar-actions { align-items: center; display: inline-flex; flex: 0 0 auto; gap: .35rem; margin-left: auto; }
+.topbar-title { color: #0f172a; font-size: .86rem; font-weight: 700; margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar-subtitle { color: #64748b; font-weight: 500; }
+.topbar-subtitle span { color: #94a3b8; margin: 0 .45rem; }
+.topbar-actions { align-items: center; display: inline-flex; flex: 0 0 auto; gap: .45rem; margin-left: auto; }
+.topbar-quick-add {
+    align-items: center;
+    background: #0f766e;
+    border-radius: 999px;
+    color: #fff;
+    display: inline-flex;
+    font-size: .78rem;
+    font-weight: 650;
+    padding: .34rem .82rem;
+    text-decoration: none;
+    transition: background-color .16s ease, transform .16s ease;
+    white-space: nowrap;
+}
+.topbar-quick-add:hover { background: #0d5e58; color: #fff; transform: translateY(-1px); text-decoration: none; }
 .budget-alert-toast {
     background: #fff7e6;
     border: 1px solid #f1c777;
@@ -144,6 +161,7 @@ article.content {
     .sidebar { box-shadow: none; }
     .top-row { height: auto; min-height: 3.35rem; justify-content: space-between; }
     .topbar-subtitle { display: none; }
+    .topbar-quick-add { display: none; }
 }
 
 @media (min-width: 641px) {

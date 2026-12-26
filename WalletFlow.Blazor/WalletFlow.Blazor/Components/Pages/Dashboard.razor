@@ -28,7 +28,10 @@
     <div class="alert alert-danger" role="alert">@_erro</div>
 }
 
-<DashboardKpiGrid Saldo="_saldo" TotalTransacoes="_totalTransacoes" Carregando="_carregando" />
+<DashboardKpiGrid Saldo="_saldo"
+                  TotalTransacoes="_totalTransacoes"
+                  Carregando="_carregando"
+                  MesAtual="@(MesesEvolucao.Count > 0 ? MesesEvolucao[^1] : null)" />
 
 <p class="chart-order-help">Use as setas em cada gráfico para personalizar a ordem de apresentação.</p>
 <div class="charts-grid">

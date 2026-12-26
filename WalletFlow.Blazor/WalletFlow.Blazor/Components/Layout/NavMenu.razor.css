@@ -120,10 +120,10 @@
 .navbar-brand small { color: #a8b9d4; display: block; font-size: .57rem; font-weight: 700; letter-spacing: .13em; margin-top: .15rem; }
 .brand-mark {
     align-items: center;
-    background: linear-gradient(145deg, #6ba4ff, #3473e6);
-    border: 1px solid rgb(255 255 255 / 24%);
+    background: linear-gradient(145deg, #2dd4bf, #0f766e);
+    border: 1px solid rgb(255 255 255 / 22%);
     border-radius: .8rem;
-    box-shadow: 0 5px 14px rgb(0 0 0 / 18%);
+    box-shadow: 0 6px 16px rgb(15 118 110 / 35%);
     color: #fff;
     display: inline-flex;
     font-size: 1.15rem;
@@ -131,25 +131,38 @@
     justify-content: center;
     width: 2.6rem;
 }
-.nav-scrollable { padding: .5rem .85rem 1.25rem; }
-.nav-item { padding: .15rem 0; }
-.nav-item:first-of-type, .nav-item:last-of-type { padding: .15rem 0; }
+.nav-scrollable { padding: .35rem .85rem 1.25rem; }
+.nav-section-label {
+    color: #64748b;
+    display: block;
+    font-size: .64rem;
+    font-weight: 750;
+    letter-spacing: .12em;
+    margin: .9rem 0 .3rem .75rem;
+}
+.nav-section-label:first-child { margin-top: .25rem; }
+.nav-item { padding: .12rem 0; }
+.nav-item:first-of-type, .nav-item:last-of-type { padding: .12rem 0; }
 .nav-item ::deep .nav-link {
     align-items: center;
     border: 1px solid transparent;
     border-radius: .7rem;
-    color: #c0cde0;
+    color: #cbd5e1;
     display: flex;
-    font-size: .89rem;
+    font-size: .88rem;
     font-weight: 600;
     gap: .8rem;
-    height: 2.8rem;
+    height: 2.65rem;
     line-height: 1.2;
     padding: 0 .8rem;
-    transition: background-color .16s ease, color .16s ease;
+    transition: background-color .16s ease, border-color .16s ease, color .16s ease;
 }
-.nav-item ::deep .nav-link span { color: #8fb5f5; font-size: 1.15rem; text-align: center; width: 1.1rem; }
-.nav-item ::deep a.active { background: transparent; border-color: transparent; color: #c0cde0; }
+.nav-item ::deep .nav-link span { color: #5eead4; font-size: 1.1rem; text-align: center; width: 1.1rem; }
+.nav-item ::deep a.active {
+    background: rgb(45 212 191 / 14%);
+    border-color: rgb(45 212 191 / 28%);
+    color: #fff;
+}
 .nav-item ::deep .nav-link:hover { background: rgb(255 255 255 / 8%); color: #fff; }
 .navbar-toggler { border-radius: .65rem; }
 

@@ -1,10 +1,25 @@
+@using WalletFlow.Blazor.DTOs
 @using WalletFlow.Blazor.Services
 
 <div class="home-grid">
     <section class="balance-card" aria-live="polite">
         <div>
             <p class="balance-label">Saldo consolidado</p>
-            <p class="balance-value">@(Saldo?.ToString("C", DashboardChartCalculator.CulturaPtBr) ?? (Carregando ? "Carregando..." : "Indisponível"))</p>
+            @if (Carregando && Saldo is null)
+            {
+                <p class="balance-value"><span class="wf-skeleton" aria-label="Carregando saldo"></span></p>
+            }
+            else
+            {
+                <p class="balance-value">@(Saldo?.ToString("C", DashboardChartCalculator.CulturaPtBr) ?? "Indisponível")</p>
+            }
+            @if (MesAtual is not null)
+            {
+                var saldoMes = MesAtual.Receitas - MesAtual.Despesas;
+                <span class="balance-delta">
+                    @(saldoMes >= 0 ? "↗" : "↘") Resultado do mês: @saldoMes.ToString("C", DashboardChartCalculator.CulturaPtBr)
+                </span>
+            }
         </div>
     </section>
 
@@ -15,8 +30,33 @@
     </section>
 </div>
 
+@if (MesAtual is not null)
+{
+    var taxaEconomia = MesAtual.Receitas > 0
+        ? decimal.Round((MesAtual.Receitas - MesAtual.Despesas) / MesAtual.Receitas * 100m, 1)
+        : 0m;
+    <div class="kpi-strip" aria-label="Resumo do mês atual">
+        <section class="kpi-mini-card">
+            <p class="kpi-mini-label">Receitas no mês</p>
+            <p class="kpi-mini-value income">@MesAtual.Receitas.ToString("C", DashboardChartCalculator.CulturaPtBr)</p>
+            <p class="kpi-mini-sub">@DashboardChartCalculator.NomeMes(MesAtual.Mes)</p>
+        </section>
+        <section class="kpi-mini-card">
+            <p class="kpi-mini-label">Despesas no mês</p>
+            <p class="kpi-mini-value expense">@MesAtual.Despesas.ToString("C", DashboardChartCalculator.CulturaPtBr)</p>
+            <p class="kpi-mini-sub">@DashboardChartCalculator.NomeMes(MesAtual.Mes)</p>
+        </section>
+        <section class="kpi-mini-card">
+            <p class="kpi-mini-label">Taxa de economia</p>
+            <p class="kpi-mini-value @(taxaEconomia >= 0 ? "income" : "expense")">@taxaEconomia.ToString("N1", DashboardChartCalculator.CulturaPtBr)%</p>
+            <p class="kpi-mini-sub">da receita retida no mês</p>
+        </section>
+    </div>
+}
+
 @code {
     [Parameter] public decimal? Saldo { get; set; }
     [Parameter] public int? TotalTransacoes { get; set; }
     [Parameter] public bool Carregando { get; set; }
+    [Parameter] public PontoEvolucaoFinanceiraDto? MesAtual { get; set; }
 }

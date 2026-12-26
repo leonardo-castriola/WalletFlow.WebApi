@@ -10,6 +10,7 @@
 
 <div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
     <nav class="nav flex-column" aria-label="Navegação principal">
+        <span class="nav-section-label">VISÃO GERAL</span>
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="inicio" Match="NavLinkMatch.All">
                 <span aria-hidden="true">⌂</span> Início
@@ -25,11 +26,8 @@
                 <span aria-hidden="true">▣</span> Orçamento mensal
             </NavLink>
         </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="meu-cadastro" Match="NavLinkMatch.All">
-                <span aria-hidden="true">♙</span> Meu cadastro
-            </NavLink>
-        </div>
+
+        <span class="nav-section-label">MOVIMENTAÇÕES</span>
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="transacoes" Match="NavLinkMatch.All">
                 <span aria-hidden="true">▤</span> Extrato
@@ -43,6 +41,13 @@
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="transacoes/importar">
                 <span aria-hidden="true">⇧</span> Importar extrato
+            </NavLink>
+        </div>
+
+        <span class="nav-section-label">CONTA</span>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="meu-cadastro" Match="NavLinkMatch.All">
+                <span aria-hidden="true">♙</span> Meu cadastro
             </NavLink>
         </div>
         <div class="nav-item px-3">

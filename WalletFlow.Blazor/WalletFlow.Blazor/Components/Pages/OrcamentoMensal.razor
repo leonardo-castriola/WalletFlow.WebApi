@@ -99,6 +99,8 @@
         @if (_orcamento is not null && _orcamento.Limite > 0)
         {
             var progress = Math.Clamp(_orcamento.PercentualUtilizado, 0m, 100m);
+            var restante = Math.Max(0m, _orcamento.Limite - _orcamento.Despesas);
+            var diasRestantes = ObterDiasRestantesNoPeriodo();
             <div class="budget-summary">
                 <div class="budget-summary-values">
                     <span>Despesas no mês</span>
@@ -108,7 +110,18 @@
                 <div class="progress budget-progress" role="progressbar" aria-label="Percentual do orçamento utilizado" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@progress.ToString(CultureInfo.InvariantCulture)">
                 <div class="progress-bar @(progress >= 100 ? "budget-progress-warning" : null)" style="width: @progress.ToString(CultureInfo.InvariantCulture)%"></div>
                 </div>
-                <p class="budget-usage">@_orcamento.PercentualUtilizado.ToString("N1", Cultura)% utilizado</p>
+                <p class="budget-usage">
+                    @_orcamento.PercentualUtilizado.ToString("N1", Cultura)% utilizado
+                    @if (restante > 0)
+                    {
+                        <span> · Disponível: <strong>@restante.ToString("C", Cultura)</strong></span>
+                        @if (diasRestantes > 0)
+                        {
+                            var porDia = decimal.Round(restante / diasRestantes, 2);
+                            <span> (~<strong>@porDia.ToString("C", Cultura)/dia</strong> nos próximos @diasRestantes dia(s))</span>
+                        }
+                    }
+                </p>
                 @if (_orcamento.Despesas >= _orcamento.Limite)
                 {
                     <p class="budget-threshold-note" role="status">Você atingiu ou ultrapassou o limite deste mês. O alerta em tempo real já foi sinalizado.</p>
@@ -159,10 +172,21 @@
     private bool _salvando;
     private string? _mensagem;
     private string? _erro;
+    private DateTimeOffset _agoraLocal;
+
+    private int ObterDiasRestantesNoPeriodo()
+    {
+        if (_ano != _agoraLocal.Year || _mes != _agoraLocal.Month)
+            return 0;
+
+        var totalDias = DateTime.DaysInMonth(_ano, _mes);
+        return Math.Max(1, totalDias - _agoraLocal.Day + 1);
+    }
 
     protected override async Task OnInitializedAsync()
     {
         var timeZone = TimeZoneInfo.FindSystemTimeZoneById(Configuration["Filters:TimeZoneId"] ?? "America/Sao_Paulo");
+        _agoraLocal = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, timeZone);
         var now = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, timeZone);
         _ano = now.Year;
         _mes = now.Month;
