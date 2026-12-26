@@ -132,12 +132,20 @@ public sealed class MonthlyFinancialReportDispatcher(
     private async Task<bool> TryClaimDeliveryAsync(string userId, int year, int month, CancellationToken cancellationToken)
     {
         var now = DateTimeOffset.UtcNow;
-        var inserted = await context.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT OR IGNORE INTO "MonthlyReportDeliveries"
-                ("UserId", "Year", "Month", "Status", "AttemptCount", "LastAttemptAtUtc", "SentAtUtc", "LastError")
-            VALUES
-                ({userId}, {year}, {month}, {MonthlyReportDeliveryStatus.Pending}, 1, {now}, {DateTimeOffset.MinValue}, NULL)
-            """, cancellationToken);
+        var inserted = context.Database.IsNpgsql()
+            ? await context.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "MonthlyReportDeliveries"
+                    ("UserId", "Year", "Month", "Status", "AttemptCount", "LastAttemptAtUtc", "SentAtUtc", "LastError")
+                VALUES
+                    ({userId}, {year}, {month}, {MonthlyReportDeliveryStatus.Pending}, 1, {now}, {DateTimeOffset.MinValue}, NULL)
+                ON CONFLICT ("UserId", "Year", "Month") DO NOTHING
+                """, cancellationToken)
+            : await context.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT OR IGNORE INTO "MonthlyReportDeliveries"
+                    ("UserId", "Year", "Month", "Status", "AttemptCount", "LastAttemptAtUtc", "SentAtUtc", "LastError")
+                VALUES
+                    ({userId}, {year}, {month}, {MonthlyReportDeliveryStatus.Pending}, 1, {now}, {DateTimeOffset.MinValue}, NULL)
+                """, cancellationToken);
 
         if (inserted > 0)
             return true;

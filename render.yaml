@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: walletflow
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Development
+      - key: DATABASE_URL
+        sync: false
+      - key: Hosting__TrustProxyHeaders
+        value: "true"
+      - key: Identity__RequireConfirmedEmail
+        value: "false"
+      - key: Swagger__Enabled
+        value: "false"
+      - key: Reports__Monthly__Enabled
+        value: "false"
+      - key: Filters__TimeZoneId
+        value: America/Sao_Paulo
+      - key: Authentication__ApiKey
+        generateValue: true
+      - key: Authentication__Jwt__SigningKey
+        generateValue: true
+      - key: DOTNET_GCHeapHardLimit
+        value: "0xB400000"

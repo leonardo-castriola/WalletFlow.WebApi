@@ -218,4 +218,50 @@ public sealed class DatabaseMigrationsAndBackupTests
                 Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [Fact]
+    public void InfraestruturaResolveUrlNeonPostgresEGeraDdlValidoParaTodasAsTabelas()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["DATABASE_URL"] = "postgresql://neondb_owner:s3nh%40Forte@ep-demo-1234.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+            })
+            .Build();
+
+        var resolved = DatabaseConnectionResolver.Resolve(config, Path.GetTempPath());
+        Assert.Equal(DatabaseProviderKind.PostgreSql, resolved.Provider);
+
+        var npgsqlBuilder = new Npgsql.NpgsqlConnectionStringBuilder(resolved.ConnectionString);
+        Assert.Equal("ep-demo-1234.us-east-2.aws.neon.tech", npgsqlBuilder.Host);
+        Assert.Equal("neondb", npgsqlBuilder.Database);
+        Assert.Equal("neondb_owner", npgsqlBuilder.Username);
+        Assert.Equal("s3nh@Forte", npgsqlBuilder.Password);
+        Assert.Equal(Npgsql.SslMode.Require, npgsqlBuilder.SslMode);
+        Assert.Equal(Npgsql.ChannelBinding.Require, npgsqlBuilder.ChannelBinding);
+
+        var env = new Microsoft.Extensions.Hosting.Internal.HostingEnvironment
+        {
+            EnvironmentName = Microsoft.Extensions.Hosting.Environments.Development,
+            ContentRootPath = Path.GetTempPath()
+        };
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddWalletFlowInfrastructure(config, env);
+
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<WalletDbContext>();
+        Assert.True(context.Database.IsNpgsql());
+
+        var ddl = context.Database.GenerateCreateScript();
+        Assert.Contains("CREATE TABLE \"AspNetUsers\"", ddl);
+        Assert.Contains("CREATE TABLE \"Transacoes\"", ddl);
+        Assert.Contains("CREATE TABLE \"OrcamentosMensais\"", ddl);
+        Assert.Contains("CREATE TABLE \"MonthlyReportDeliveries\"", ddl);
+        Assert.Contains("IX_Transacoes_UserId_DataCadastro", ddl);
+        Assert.Contains("IX_OrcamentosMensais_UserId_Ano_Mes", ddl);
+        Assert.Contains("IX_MonthlyReportDeliveries_UserId_Year_Month", ddl);
+    }
 }

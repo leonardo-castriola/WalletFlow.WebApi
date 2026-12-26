@@ -33,6 +33,9 @@ EOF
 fi
 
 export ASPNETCORE_ENVIRONMENT="${ASPNETCORE_ENVIRONMENT:-Development}"
+if [ -z "${ConnectionStrings__DefaultConnection:-}" ] && [ -n "${DATABASE_URL:-}" ]; then
+    ConnectionStrings__DefaultConnection="$DATABASE_URL"
+fi
 export ConnectionStrings__DefaultConnection="${ConnectionStrings__DefaultConnection:-Data Source=$DATA_DIR/Wallet.db}"
 export DataProtection__KeysDirectory="${DataProtection__KeysDirectory:-$DATA_DIR/dpkeys}"
 export Authentication__ApiKey
@@ -44,8 +47,13 @@ export Filters__TimeZoneId="${Filters__TimeZoneId:-America/Sao_Paulo}"
 export Reports__Monthly__Enabled="${Reports__Monthly__Enabled:-false}"
 export Reports__Monthly__TimeZoneId="${Reports__Monthly__TimeZoneId:-America/Sao_Paulo}"
 
+if [ -n "${RENDER:-}" ]; then
+    export Hosting__TrustProxyHeaders="${Hosting__TrustProxyHeaders:-true}"
+    export DOTNET_GCHeapHardLimit="${DOTNET_GCHeapHardLimit:-0xB400000}"
+fi
+
 API_PORT="${API_PORT:-5250}"
-BLAZOR_PORT="${BLAZOR_PORT:-5087}"
+BLAZOR_PORT="${PORT:-${BLAZOR_PORT:-5087}}"
 export Api__BaseUrl="${Api__BaseUrl:-http://127.0.0.1:${API_PORT}/}"
 
 API_PID=""

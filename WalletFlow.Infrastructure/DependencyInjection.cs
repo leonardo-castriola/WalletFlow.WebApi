@@ -29,6 +29,14 @@ public static class DependencyInjection
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
             options.ForwardLimit = 1;
 
+            if (configuration.GetValue("Hosting:TrustProxyHeaders", false))
+            {
+                options.KnownIPNetworks.Clear();
+                options.KnownProxies.Clear();
+                options.ForwardLimit = null;
+                return;
+            }
+
             foreach (var rawProxy in ReadConfiguredValues(configuration, "ForwardedHeaders:KnownProxies"))
             {
                 if (!IPAddress.TryParse(rawProxy, out var ipAddress))
@@ -86,6 +94,12 @@ public static class DependencyInjection
             return;
 
         var dbContext = scope.ServiceProvider.GetRequiredService<WalletDbContext>();
+        if (dbContext.Database.IsNpgsql())
+        {
+            await dbContext.Database.EnsureCreatedAsync();
+            return;
+        }
+
         var pendingMigrations = (await dbContext.Database.GetPendingMigrationsAsync()).ToList();
         if (pendingMigrations.Count == 0)
             return;
@@ -173,20 +187,28 @@ public static class DependencyInjection
         IConfiguration configuration,
         IHostEnvironment environment)
     {
-        var connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection não foi configurada.");
-        var sqliteConnection = new SqliteConnectionStringBuilder(connectionString);
-        if (!Path.IsPathRooted(sqliteConnection.DataSource))
-            sqliteConnection.DataSource = Path.GetFullPath(Path.Combine(environment.ContentRootPath, sqliteConnection.DataSource));
+        var resolved = DatabaseConnectionResolver.Resolve(configuration, environment.ContentRootPath);
 
-        var busyTimeoutMs = configuration.GetValue("Database:SqliteBusyTimeoutMs", 5000);
-        if (busyTimeoutMs <= 0)
-            throw new InvalidOperationException("Database:SqliteBusyTimeoutMs deve ser maior que zero.");
+        if (resolved.Provider == DatabaseProviderKind.PostgreSql)
+        {
+            services.AddDbContext<WalletDbContext>(options => options.UseNpgsql(
+                resolved.ConnectionString,
+                npgsql => npgsql.EnableRetryOnFailure(
+                    maxRetryCount: 5,
+                    maxRetryDelay: TimeSpan.FromSeconds(5),
+                    errorCodesToAdd: null)));
+        }
+        else
+        {
+            var busyTimeoutMs = configuration.GetValue("Database:SqliteBusyTimeoutMs", 5000);
+            if (busyTimeoutMs <= 0)
+                throw new InvalidOperationException("Database:SqliteBusyTimeoutMs deve ser maior que zero.");
 
-        services.AddSingleton(new SqliteConcurrencyConnectionInterceptor(busyTimeoutMs));
-        services.AddDbContext<WalletDbContext>((serviceProvider, options) => options
-            .UseSqlite(sqliteConnection.ConnectionString)
-            .AddInterceptors(serviceProvider.GetRequiredService<SqliteConcurrencyConnectionInterceptor>()));
+            services.AddSingleton(new SqliteConcurrencyConnectionInterceptor(busyTimeoutMs));
+            services.AddDbContext<WalletDbContext>((serviceProvider, options) => options
+                .UseSqlite(resolved.ConnectionString)
+                .AddInterceptors(serviceProvider.GetRequiredService<SqliteConcurrencyConnectionInterceptor>()));
+        }
         services.AddHealthChecks()
             .AddCheck<WalletDatabaseHealthCheck>("database", tags: ["ready"]);
         services.AddScoped<IEmailSender, SmtpEmailSender>();

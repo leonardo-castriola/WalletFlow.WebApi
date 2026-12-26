@@ -65,6 +65,28 @@ public sealed class SecurityAndMiddlewareTests
     }
 
     [Fact]
+    public void ForwardedHeadersConfiaEmProxyGerenciadoQuandoHabilitado()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Hosting:TrustProxyHeaders"] = "true"
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        DependencyInjection.AddWalletFlowForwardedHeaders(services, config);
+        using var provider = services.BuildServiceProvider();
+        var options = provider
+            .GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>>()
+            .Value;
+
+        Assert.Empty(options.KnownProxies);
+        Assert.Empty(options.KnownIPNetworks);
+        Assert.Null(options.ForwardLimit);
+    }
+
+    [Fact]
     public async Task CorrelationIdMiddlewarePropagaHeaderSeguroERejeitaValorInseguro()
     {
         var validContext = new DefaultHttpContext();

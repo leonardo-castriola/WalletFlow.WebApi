@@ -1,6 +1,5 @@
 using System.Data;
 using System.Globalization;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
@@ -94,23 +93,23 @@ public sealed class EfTransacaoRepository : ITransacaoRepository
 
     public async Task<(IReadOnlyList<Transacao> Items, int TotalCount)> FiltrarAsync(string userId, TipoTransacao? tipo, DateTimeOffset? dataInicio, DateTimeOffset? dataFim, int page, int pageSize, CancellationToken cancellationToken = default)
     {
-        var conditions = new List<string> { "\"UserId\" = @userId" };
-        var parameters = new List<object> { new SqliteParameter("@userId", userId) };
+        var conditions = new List<string> { "\"UserId\" = {0}" };
+        var parameters = new List<object> { userId };
 
         if (tipo.HasValue)
         {
-            conditions.Add("\"Tipo\" = @tipo");
-            parameters.Add(new SqliteParameter("@tipo", (int)tipo.Value));
+            conditions.Add($"\"Tipo\" = {{{parameters.Count}}}");
+            parameters.Add((int)tipo.Value);
         }
         if (dataInicio.HasValue)
         {
-            conditions.Add("\"DataCadastro\" >= @inicio");
-            parameters.Add(new SqliteParameter("@inicio", WalletDbContext.ToUtcIsoString(dataInicio.Value)));
+            conditions.Add($"\"DataCadastro\" >= {{{parameters.Count}}}");
+            parameters.Add(WalletDbContext.ToUtcIsoString(dataInicio.Value));
         }
         if (dataFim.HasValue)
         {
-            conditions.Add("\"DataCadastro\" <= @fim");
-            parameters.Add(new SqliteParameter("@fim", WalletDbContext.ToUtcIsoString(dataFim.Value)));
+            conditions.Add($"\"DataCadastro\" <= {{{parameters.Count}}}");
+            parameters.Add(WalletDbContext.ToUtcIsoString(dataFim.Value));
         }
 
         var sql = $"SELECT * FROM \"Transacoes\" WHERE {string.Join(" AND ", conditions)}";
@@ -135,10 +134,10 @@ public sealed class EfTransacaoRepository : ITransacaoRepository
         var inicio = WalletDbContext.ToUtcIsoString(dataInicio);
         var fim = WalletDbContext.ToUtcIsoString(dataFim);
         return await context.Transacoes.FromSqlRaw(
-                "SELECT * FROM \"Transacoes\" WHERE \"UserId\" = @userId AND \"DataCadastro\" >= @inicio AND \"DataCadastro\" <= @fim",
-                new SqliteParameter("@userId", userId),
-                new SqliteParameter("@inicio", inicio),
-                new SqliteParameter("@fim", fim))
+                "SELECT * FROM \"Transacoes\" WHERE \"UserId\" = {0} AND \"DataCadastro\" >= {1} AND \"DataCadastro\" <= {2}",
+                userId,
+                inicio,
+                fim)
             .AsNoTracking()
             .ToListAsync(cancellationToken);
     }

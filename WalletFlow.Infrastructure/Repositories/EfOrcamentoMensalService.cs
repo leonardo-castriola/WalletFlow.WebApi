@@ -120,12 +120,20 @@ public sealed class EfOrcamentoMensalService(
         int claimed;
         if (isInherited)
         {
-            claimed = await context.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT OR IGNORE INTO "OrcamentosMensais"
-                    ("UserId", "Ano", "Mes", "Limite", "Modo", "Percentual", "AlertaLimiteAtingidoEmUtc")
-                VALUES
-                    ({userId}, {ano}, {mes}, {limit}, {budget.Modo}, {budget.Percentual}, {now})
-                """, cancellationToken);
+            claimed = context.Database.IsNpgsql()
+                ? await context.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO "OrcamentosMensais"
+                        ("UserId", "Ano", "Mes", "Limite", "Modo", "Percentual", "AlertaLimiteAtingidoEmUtc")
+                    VALUES
+                        ({userId}, {ano}, {mes}, {limit}, {budget.Modo}, {budget.Percentual}, {now})
+                    ON CONFLICT ("UserId", "Ano", "Mes") DO NOTHING
+                    """, cancellationToken)
+                : await context.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT OR IGNORE INTO "OrcamentosMensais"
+                        ("UserId", "Ano", "Mes", "Limite", "Modo", "Percentual", "AlertaLimiteAtingidoEmUtc")
+                    VALUES
+                        ({userId}, {ano}, {mes}, {limit}, {budget.Modo}, {budget.Percentual}, {now})
+                    """, cancellationToken);
         }
         else
         {

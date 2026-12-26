@@ -47,12 +47,11 @@ EXPOSE 5087 5250
 
 ENV ASPNETCORE_ENVIRONMENT=Development \
     API_PORT=5250 \
-    BLAZOR_PORT=5087 \
     DATA_DIR=/data
 
 VOLUME ["/data"]
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
-    CMD curl -fsS http://127.0.0.1:5250/health >/dev/null && curl -fsS http://127.0.0.1:5087/health >/dev/null || exit 1
+    CMD sh -c 'bport="${PORT:-${BLAZOR_PORT:-5087}}"; curl -fsS "http://127.0.0.1:${API_PORT:-5250}/health" >/dev/null && curl -fsS "http://127.0.0.1:${bport}/health" >/dev/null' || exit 1
 
 ENTRYPOINT ["/app/entrypoint.sh"]
