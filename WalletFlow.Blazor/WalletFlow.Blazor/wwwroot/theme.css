@@ -475,3 +475,20 @@ html[data-theme="dark"] body .content .identity-input:focus {
     border-color: #8bb4ff;
     color: var(--wf-ink);
 }
+
+/* Indicador de status de prontidao (Acordando servicos... -> Sistema Pronto) */
+html[data-theme="dark"] .system-status-badge {
+    background: #3b2d19;
+    border-color: #80602d;
+    color: #fde68a;
+}
+html[data-theme="dark"] .system-status-badge[data-state="ready"] {
+    background: #143326;
+    border-color: #245c44;
+    color: #6ee7b7;
+}
+html[data-theme="dark"] .system-status-badge[data-state="timeout"] {
+    background: #3a2428;
+    border-color: #69383d;
+    color: #ffaaa5;
+}

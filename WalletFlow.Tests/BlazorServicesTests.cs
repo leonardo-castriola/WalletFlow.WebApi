@@ -4,7 +4,9 @@ using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.JSInterop;
@@ -187,6 +189,57 @@ public sealed class BlazorServicesTests
         using var postResp = await postInvoker.SendAsync(new HttpRequestMessage(HttpMethod.Post, "http://localhost/api/Transacao"), CancellationToken.None);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, postResp.StatusCode);
         Assert.Equal(1, postAttempts);
+    }
+
+    [Fact]
+    public async Task SystemStatusServiceRetornaReadyComCacheCurtoEWakingQuandoApiIndisponivel()
+    {
+        await using var connection = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+
+        var services = new ServiceCollection();
+        services.AddDbContext<WalletDbContext>(options => options.UseSqlite(connection));
+        await using var provider = services.BuildServiceProvider();
+        await using (var scope = provider.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<WalletDbContext>().Database.EnsureCreatedAsync();
+        }
+
+        var scopeFactory = provider.GetRequiredService<IServiceScopeFactory>();
+
+        var readyCalls = 0;
+        var readyService = new SystemStatusService(
+            new StubHttpClientFactory(() => new HttpClient(new StubHttpHandler(_ =>
+            {
+                readyCalls++;
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            }))
+            { BaseAddress = new Uri("http://127.0.0.1:5250/") }),
+            scopeFactory,
+            NullLogger<SystemStatusService>.Instance);
+
+        var first = await readyService.CheckAsync();
+        var second = await readyService.CheckAsync();
+        Assert.True(first.Ready);
+        Assert.Equal("ready", first.Status);
+        Assert.True(second.Ready);
+        Assert.Equal(1, readyCalls); // segunda chamada servida do cache de 2s
+
+        var wakingService = new SystemStatusService(
+            new StubHttpClientFactory(() => new HttpClient(new StubHttpHandler(_ =>
+                new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)))
+            { BaseAddress = new Uri("http://127.0.0.1:5250/") }),
+            scopeFactory,
+            NullLogger<SystemStatusService>.Instance);
+
+        var waking = await wakingService.CheckAsync();
+        Assert.False(waking.Ready);
+        Assert.Equal("waking", waking.Status);
+    }
+
+    private sealed class StubHttpClientFactory(Func<HttpClient> factory) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => factory();
     }
 
     private sealed class StubAuthStateProvider(ClaimsPrincipal user) : AuthenticationStateProvider

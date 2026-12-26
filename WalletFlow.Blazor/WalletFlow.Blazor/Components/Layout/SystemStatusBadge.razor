@@ -1,0 +1,13 @@
+<div class="system-status-badge @(Compact ? "compact" : null)"
+     data-system-status-badge
+     data-state="waking"
+     role="status"
+     aria-live="polite">
+    <span class="system-status-dot" aria-hidden="true"></span>
+    <span class="system-status-text" data-system-status-text>Acordando serviços...</span>
+    <button type="button" class="system-status-retry" data-system-status-retry hidden>Tentar novamente</button>
+</div>
+
+@code {
+    [Parameter] public bool Compact { get; set; }
+}

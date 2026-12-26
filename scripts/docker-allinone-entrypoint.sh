@@ -60,34 +60,13 @@ cleanup() {
 
 trap cleanup INT TERM
 
-echo "[walletflow] Iniciando WalletFlow API na porta ${API_PORT} (${ASPNETCORE_ENVIRONMENT})..."
+echo "[walletflow] Iniciando WalletFlow API (${API_PORT}) e Blazor (${BLAZOR_PORT}) em paralelo (${ASPNETCORE_ENVIRONMENT})..."
 (
     cd /app/api
     exec env ASPNETCORE_URLS="http://+:${API_PORT}" Database__AutoMigrate="true" dotnet WalletFlow.dll
 ) &
 API_PID=$!
 
-echo "[walletflow] Aguardando WalletFlow API responder em /health..."
-READY=0
-for _ in $(seq 1 60); do
-    if ! kill -0 "$API_PID" 2>/dev/null; then
-        echo "[walletflow] ERRO: WalletFlow API encerrou durante a inicializacao." >&2
-        exit 1
-    fi
-    if curl -fsS "http://127.0.0.1:${API_PORT}/health" >/dev/null 2>&1; then
-        READY=1
-        break
-    fi
-    sleep 1
-done
-
-if [ "$READY" -ne 1 ]; then
-    echo "[walletflow] ERRO: Timeout aguardando /health da WalletFlow API." >&2
-    cleanup
-    exit 1
-fi
-
-echo "[walletflow] API saudavel. Iniciando WalletFlow Blazor na porta ${BLAZOR_PORT}..."
 (
     cd /app/blazor
     exec env ASPNETCORE_URLS="http://+:${BLAZOR_PORT}" Database__AutoMigrate="false" dotnet WalletFlow.Blazor.dll

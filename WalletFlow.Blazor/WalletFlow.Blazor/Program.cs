@@ -136,6 +136,14 @@ builder.Services.AddScoped<JwtUserTokenFactory>();
 builder.Services.AddScoped<BudgetAlertNotifier>();
 builder.Services.AddTransient<IdempotentGetRetryHandler>();
 var apiTimeoutSeconds = builder.Configuration.GetValue("Api:TimeoutSeconds", 15);
+builder.Services.AddHttpClient(SystemStatusService.HttpClientName, client =>
+{
+    var baseAddress = apiBaseUri.ToString();
+    client.BaseAddress = new Uri(baseAddress.EndsWith('/') ? baseAddress : $"{baseAddress}/");
+    client.Timeout = TimeSpan.FromSeconds(3);
+});
+builder.Services.AddSingleton<SystemStatusService>();
+
 builder.Services.AddHttpClient<TransacaoApiClient>(client =>
 {
     var baseAddress = apiBaseUri.ToString();
@@ -173,6 +181,14 @@ app.UseAuthorization();
 app.UseAntiforgery();
 
 app.MapWalletFlowHealthEndpoints();
+app.MapGet("/api/system-status", async (SystemStatusService statusService, HttpContext httpContext, CancellationToken cancellationToken) =>
+{
+    httpContext.Response.Headers.CacheControl = "no-store";
+    var snapshot = await statusService.CheckAsync(cancellationToken);
+    return snapshot.Ready
+        ? Results.Ok(snapshot)
+        : Results.Json(snapshot, statusCode: StatusCodes.Status503ServiceUnavailable);
+}).AllowAnonymous();
 app.MapStaticAssets();
 app.MapHub<BudgetAlertsHub>("/hubs/alertas-orcamento").RequireAuthorization();
 app.MapRazorComponents<App>()

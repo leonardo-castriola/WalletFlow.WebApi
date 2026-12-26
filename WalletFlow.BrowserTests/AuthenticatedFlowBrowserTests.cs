@@ -36,12 +36,20 @@ public sealed class AuthenticatedFlowBrowserTests(WalletFlowBrowserFixture fixtu
         await page.GetByRole(AriaRole.Button, new() { Name = "Cadastrar novo usuário" }).ClickAsync();
         await page.Locator(".identity-notice").WaitForAsync(new() { Timeout = 15000 });
 
-        // 2. Login
+        // 2. Login + validação do badge "Sistema Pronto" no login e no topo autenticado
         await page.GotoAsync(fixture.BaseAddress, new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
+        var loginStatusBadge = page.Locator("[data-system-status-badge][data-state='ready']");
+        await loginStatusBadge.WaitForAsync(new() { Timeout = 15000 });
+        Assert.Contains("Sistema Pronto", await loginStatusBadge.InnerTextAsync());
+
         await page.FillAsync("#login-email", email);
         await page.FillAsync("#login-password", password);
         await page.GetByRole(AriaRole.Button, new() { Name = "Entrar" }).ClickAsync();
         await page.WaitForURLAsync(url => url.Contains("/inicio", StringComparison.OrdinalIgnoreCase), new() { Timeout = 15000 });
+
+        var topbarStatusBadge = page.Locator(".top-row [data-system-status-badge][data-state='ready']");
+        await topbarStatusBadge.WaitForAsync(new() { Timeout = 15000 });
+        Assert.Contains("Sistema Pronto", await topbarStatusBadge.InnerTextAsync());
 
         // 3. Cadastrar nova transação (receita)
         await page.GotoAsync($"{fixture.BaseAddress}transacoes/nova", new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
