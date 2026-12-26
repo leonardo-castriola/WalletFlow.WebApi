@@ -29,23 +29,24 @@ public sealed class WalletFlowApiFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        var databasePath = Path.Combine(_temporaryDirectory, "WalletFlow.IntegrationTests.db");
+        var settings = new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:DefaultConnection"] = $"Data Source={databasePath}",
+            ["Authentication:ApiKey"] = "integration-test-api-key",
+            ["Authentication:Jwt:SigningKey"] = "integration-test-jwt-signing-key-32-bytes-minimum",
+            ["Authentication:Jwt:Issuer"] = "WalletFlow",
+            ["Authentication:Jwt:Audience"] = "WalletFlow.Api",
+            ["Reports:Monthly:Enabled"] = "false"
+        };
+        if (_permitLimit.HasValue)
+            settings["RateLimiting:PermitLimit"] = _permitLimit.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
         builder.UseEnvironment("Development");
         builder.UseContentRoot(FindApiContentRoot());
-        builder.ConfigureAppConfiguration((_, configuration) =>
-        {
-            var settings = new Dictionary<string, string?>
-            {
-                ["ConnectionStrings:DefaultConnection"] =
-                    $"Data Source={Path.Combine(_temporaryDirectory, "WalletFlow.IntegrationTests.db")}",
-                ["Authentication:ApiKey"] = "integration-test-api-key",
-                ["Authentication:Jwt:SigningKey"] = "integration-test-jwt-signing-key-32-bytes-minimum",
-                ["Authentication:Jwt:Issuer"] = "WalletFlow",
-                ["Authentication:Jwt:Audience"] = "WalletFlow.Api"
-            };
-            if (_permitLimit.HasValue)
-                settings["RateLimiting:PermitLimit"] = _permitLimit.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            configuration.AddInMemoryCollection(settings);
-        });
+        foreach (var pair in settings)
+            builder.UseSetting(pair.Key, pair.Value);
+        builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(settings));
 
         // Pin the context to this factory's private file database. The app config
         // override alone can be superseded by host configuration in some runners.
@@ -56,7 +57,6 @@ public sealed class WalletFlowApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<IDbContextOptionsConfiguration<WalletDbContext>>();
             services.RemoveAll<IEmailSender>();
 
-            var databasePath = Path.Combine(_temporaryDirectory, "WalletFlow.IntegrationTests.db");
             services.AddDbContext<WalletDbContext>(options => options.UseSqlite(
                 new SqliteConnectionStringBuilder { DataSource = databasePath }.ToString()));
             services.AddSingleton<IEmailSender>(_emailSender);

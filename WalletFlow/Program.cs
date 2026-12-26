@@ -18,7 +18,6 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Logging.ConfigureWalletFlowLogging(builder.Environment);
 
 // 1. REGISTRO DE SERVIÇOS
-DependencyInjection.ValidateProductionAllowedHosts(builder.Configuration, builder.Environment);
 builder.Services.AddWalletFlowForwardedHeaders(builder.Configuration);
 builder.Services.AddWalletFlowDataProtection(builder.Configuration, builder.Environment);
 builder.Services.AddRateLimiter(options =>
@@ -42,27 +41,6 @@ builder.Services.AddRateLimiter(options =>
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
-
-// Configuração da API Key
-var apiKey = builder.Configuration["Authentication:ApiKey"];
-var jwtSigningKey = builder.Configuration["Authentication:Jwt:SigningKey"];
-var jwtIssuer = builder.Configuration["Authentication:Jwt:Issuer"];
-var jwtAudience = builder.Configuration["Authentication:Jwt:Audience"];
-
-if (!builder.Environment.IsDevelopment() &&
-    string.IsNullOrWhiteSpace(apiKey))
-{
-    throw new InvalidOperationException(
-        "Configure a chave da API na variável de ambiente " +
-        "Authentication__ApiKey antes de iniciar fora de Development.");
-}
-if (string.IsNullOrWhiteSpace(jwtSigningKey) || Encoding.UTF8.GetByteCount(jwtSigningKey) < 32 ||
-    string.IsNullOrWhiteSpace(jwtIssuer) || string.IsNullOrWhiteSpace(jwtAudience))
-{
-    throw new InvalidOperationException(
-        "Configure Authentication:Jwt:SigningKey (pelo menos 32 bytes), Authentication:Jwt:Issuer e Authentication:Jwt:Audience. " +
-        "Use a mesma chave no host Blazor e na API; em produção, configure-a por variável de ambiente ou gerenciador de segredos.");
-}
 
 // A API exige, na mesma chamada, a identidade assinada do usuário e a credencial do serviço Blazor.
 builder.Services
@@ -107,6 +85,27 @@ builder.Services.AddHostedService<MonthlyFinancialReportBackgroundService>();
 
 // 2. CONSTRUÇÃO DA APLICAÇÃO
 var app = builder.Build();
+
+DependencyInjection.ValidateProductionAllowedHosts(app.Configuration, app.Environment);
+var apiKey = app.Configuration["Authentication:ApiKey"];
+var jwtSigningKey = app.Configuration["Authentication:Jwt:SigningKey"];
+var jwtIssuer = app.Configuration["Authentication:Jwt:Issuer"];
+var jwtAudience = app.Configuration["Authentication:Jwt:Audience"];
+
+if (!app.Environment.IsDevelopment() &&
+    string.IsNullOrWhiteSpace(apiKey))
+{
+    throw new InvalidOperationException(
+        "Configure a chave da API na variável de ambiente " +
+        "Authentication__ApiKey antes de iniciar fora de Development.");
+}
+if (string.IsNullOrWhiteSpace(jwtSigningKey) || Encoding.UTF8.GetByteCount(jwtSigningKey) < 32 ||
+    string.IsNullOrWhiteSpace(jwtIssuer) || string.IsNullOrWhiteSpace(jwtAudience))
+{
+    throw new InvalidOperationException(
+        "Configure Authentication:Jwt:SigningKey (pelo menos 32 bytes), Authentication:Jwt:Issuer e Authentication:Jwt:Audience. " +
+        "Use a mesma chave no host Blazor e na API; em produção, configure-a por variável de ambiente ou gerenciador de segredos.");
+}
 
 await app.Services.ApplyWalletFlowMigrationsAsync();
 
