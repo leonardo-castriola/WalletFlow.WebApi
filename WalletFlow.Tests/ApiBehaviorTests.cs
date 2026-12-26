@@ -347,6 +347,153 @@ public sealed class ApiBehaviorTests
         Assert.DoesNotContain("USE TEMP B-TREE", planUserOrderById);
     }
 
+    [Fact]
+    public async Task RelatorioMensalRegistraPendingAntesDoEnvioRespeitaRetryELimitaTentativas()
+    {
+        await using var connection = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<WalletDbContext>().UseSqlite(connection).Options;
+        await using var context = new WalletDbContext(options);
+        await context.Database.MigrateAsync();
+
+        context.Users.AddRange(
+            new WalletUser { Id = "u-ok", UserName = "u-ok", Email = "ok@walletflow.local", EmailConfirmed = true },
+            new WalletUser { Id = "u-pending", UserName = "u-pending", Email = "pending@walletflow.local", EmailConfirmed = true },
+            new WalletUser { Id = "u-flaky", UserName = "u-flaky", Email = "flaky@walletflow.local", EmailConfirmed = true },
+            new WalletUser { Id = "u-fail", UserName = "u-fail", Email = "fail@walletflow.local", EmailConfirmed = true });
+        await context.SaveChangesAsync();
+
+        context.Transacoes.Add(new Transacao
+        {
+            UserId = "u-ok",
+            Descricao = "Receita mensal",
+            Valor = 500m,
+            Tipo = TipoTransacao.Receita,
+            DataCadastro = new DateTimeOffset(2026, 10, 15, 12, 0, 0, TimeSpan.Zero)
+        });
+        // Simula envio interrompido no meio do SMTP (Pending) — nao deve duplicar no ciclo seguinte
+        context.MonthlyReportDeliveries.Add(new MonthlyReportDelivery
+        {
+            UserId = "u-pending",
+            Year = 2026,
+            Month = 10,
+            Status = MonthlyReportDeliveryStatus.Pending,
+            AttemptCount = 1,
+            LastAttemptAtUtc = DateTimeOffset.UtcNow,
+            SentAtUtc = DateTimeOffset.MinValue
+        });
+        await context.SaveChangesAsync();
+
+        string? statusDuringSend = null;
+        var flakyAttempts = 0;
+        var failAttempts = 0;
+        var sentRecipients = new List<string>();
+
+        var emailSender = new CallbackEmailSender(async (recipient, _, _, ct) =>
+        {
+            if (recipient == "ok@walletflow.local")
+            {
+                await using var checkContext = new WalletDbContext(options);
+                statusDuringSend = await checkContext.MonthlyReportDeliveries.AsNoTracking()
+                    .Where(d => d.UserId == "u-ok" && d.Year == 2026 && d.Month == 10)
+                    .Select(d => d.Status)
+                    .SingleOrDefaultAsync(ct);
+                sentRecipients.Add(recipient);
+                return;
+            }
+            if (recipient == "flaky@walletflow.local")
+            {
+                flakyAttempts++;
+                if (flakyAttempts == 1)
+                    throw new InvalidOperationException("SMTP temporariamente indisponível");
+                sentRecipients.Add(recipient);
+                return;
+            }
+            if (recipient == "fail@walletflow.local")
+            {
+                failAttempts++;
+                throw new InvalidOperationException("Caixa postal inexistente");
+            }
+            sentRecipients.Add(recipient);
+        });
+
+        var dispatcher = new WalletFlow.Infrastructure.Reports.MonthlyFinancialReportDispatcher(
+            context,
+            emailSender,
+            NullLogger<WalletFlow.Infrastructure.Reports.MonthlyFinancialReportDispatcher>.Instance);
+
+        // Ciclo 1: u-ok envia (Pending -> Sent), u-pending pulado, u-flaky falha (1/3), u-fail falha (1/3)
+        var sent1 = await dispatcher.SendPendingReportsAsync(2026, 10, "America/Sao_Paulo");
+        Assert.Equal(1, sent1);
+        Assert.Equal(MonthlyReportDeliveryStatus.Pending, statusDuringSend);
+        Assert.DoesNotContain("pending@walletflow.local", sentRecipients);
+
+        // Ciclo 2: u-flaky recupera e envia (2/3), u-fail falha novamente (2/3), u-ok nao reenvia
+        var sent2 = await dispatcher.SendPendingReportsAsync(2026, 10, "America/Sao_Paulo");
+        Assert.Equal(1, sent2);
+
+        // Ciclo 3: u-fail esgota 3a tentativa
+        var sent3 = await dispatcher.SendPendingReportsAsync(2026, 10, "America/Sao_Paulo");
+        Assert.Equal(0, sent3);
+
+        // Ciclo 4: u-fail nao tenta mais (limite DefaultMaxAttempts = 3 atingido)
+        var sent4 = await dispatcher.SendPendingReportsAsync(2026, 10, "America/Sao_Paulo");
+        Assert.Equal(0, sent4);
+        Assert.Equal(3, failAttempts);
+
+        var deliveries = await context.MonthlyReportDeliveries.AsNoTracking()
+            .ToDictionaryAsync(d => d.UserId);
+        Assert.Equal(MonthlyReportDeliveryStatus.Sent, deliveries["u-ok"].Status);
+        Assert.Equal(1, deliveries["u-ok"].AttemptCount);
+        Assert.Equal(MonthlyReportDeliveryStatus.Sent, deliveries["u-flaky"].Status);
+        Assert.Equal(2, deliveries["u-flaky"].AttemptCount);
+        Assert.Null(deliveries["u-flaky"].LastError);
+        Assert.Equal(MonthlyReportDeliveryStatus.Failed, deliveries["u-fail"].Status);
+        Assert.Equal(3, deliveries["u-fail"].AttemptCount);
+        Assert.Contains("Caixa postal inexistente", deliveries["u-fail"].LastError);
+        Assert.Equal(MonthlyReportDeliveryStatus.Pending, deliveries["u-pending"].Status);
+    }
+
+    [Fact]
+    public async Task RelatorioMensalPaginaMultiplosLotesDeUsuariosSemDuplicar()
+    {
+        await using var connection = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<WalletDbContext>().UseSqlite(connection).Options;
+        await using var context = new WalletDbContext(options);
+        await context.Database.MigrateAsync();
+
+        const int totalUsers = 105; // maior que DefaultUserBatchSize (100)
+        for (var i = 1; i <= totalUsers; i++)
+        {
+            var id = $"user-{i:D3}";
+            context.Users.Add(new WalletUser { Id = id, UserName = id, Email = $"{id}@walletflow.local", EmailConfirmed = true });
+        }
+        await context.SaveChangesAsync();
+
+        var sent = new List<string>();
+        var dispatcher = new WalletFlow.Infrastructure.Reports.MonthlyFinancialReportDispatcher(
+            context,
+            new CallbackEmailSender((recipient, _, _, _) => { sent.Add(recipient); return Task.CompletedTask; }),
+            NullLogger<WalletFlow.Infrastructure.Reports.MonthlyFinancialReportDispatcher>.Instance);
+
+        var count = await dispatcher.SendPendingReportsAsync(2026, 10, "America/Sao_Paulo");
+
+        Assert.Equal(totalUsers, count);
+        Assert.Equal(totalUsers, sent.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(0, await dispatcher.SendPendingReportsAsync(2026, 10, "America/Sao_Paulo"));
+    }
+
+    private sealed class CallbackEmailSender(
+        Func<string, string, string, CancellationToken, Task> onSend) : IEmailSender
+    {
+        public Task SendAsync(string recipient, string subject, string htmlBody, CancellationToken cancellationToken = default) =>
+            onSend(recipient, subject, htmlBody, cancellationToken);
+
+        public Task SendAsync(string recipient, string subject, string htmlBody, IReadOnlyCollection<EmailAttachment> attachments, CancellationToken cancellationToken = default) =>
+            onSend(recipient, subject, htmlBody, cancellationToken);
+    }
+
     private sealed class SpyTransacaoRepository : ITransacaoRepository
     {
         public List<(string UserId, DateTimeOffset Inicio, DateTimeOffset Fim)> PeriodCalls { get; } = [];

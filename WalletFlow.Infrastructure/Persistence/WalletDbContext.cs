@@ -45,6 +45,16 @@ namespace WalletFlow.Infrastructure.Persistence
                 .HasIndex(delivery => new { delivery.UserId, delivery.Year, delivery.Month })
                 .IsUnique();
             builder.Entity<MonthlyReportDelivery>()
+                .Property(delivery => delivery.Status)
+                .HasMaxLength(16)
+                .HasDefaultValue(MonthlyReportDeliveryStatus.Sent);
+            builder.Entity<MonthlyReportDelivery>()
+                .Property(delivery => delivery.AttemptCount)
+                .HasDefaultValue(1);
+            builder.Entity<MonthlyReportDelivery>()
+                .Property(delivery => delivery.LastError)
+                .HasMaxLength(500);
+            builder.Entity<MonthlyReportDelivery>()
                 .HasOne<WalletUser>()
                 .WithMany()
                 .HasForeignKey(delivery => delivery.UserId)
