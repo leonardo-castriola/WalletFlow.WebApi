@@ -218,14 +218,14 @@ public sealed class EfOrcamentoMensalService(
         try
         {
             await using var command = connection.CreateCommand();
-            command.CommandText = "SELECT \"Valor\" FROM \"Transacoes\" WHERE \"UserId\" = @userId AND \"Tipo\" = @tipo AND julianday(\"DataCadastro\") >= julianday(@inicio) AND julianday(\"DataCadastro\") < julianday(@fim)";
+            command.CommandText = "SELECT \"Valor\" FROM \"Transacoes\" WHERE \"UserId\" = @userId AND \"Tipo\" = @tipo AND \"DataCadastro\" >= @inicio AND \"DataCadastro\" < @fim";
             if (context.Database.CurrentTransaction is { } transaction)
                 command.Transaction = transaction.GetDbTransaction();
 
             AdicionarParametro(command, "@userId", DbType.String, userId);
             AdicionarParametro(command, "@tipo", DbType.Int32, (int)tipo);
-            AdicionarParametro(command, "@inicio", DbType.String, inicioUtc.ToString("O", CultureInfo.InvariantCulture));
-            AdicionarParametro(command, "@fim", DbType.String, fimUtc.ToString("O", CultureInfo.InvariantCulture));
+            AdicionarParametro(command, "@inicio", DbType.String, WalletDbContext.ToUtcIsoString(inicioUtc));
+            AdicionarParametro(command, "@fim", DbType.String, WalletDbContext.ToUtcIsoString(fimUtc));
 
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             var total = 0m;

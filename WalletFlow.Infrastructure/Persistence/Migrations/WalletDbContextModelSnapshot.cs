@@ -151,7 +151,8 @@ namespace WalletFlow.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset>("DataCadastro")
+                    b.Property<string>("DataCadastro")
+                        .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Descricao")
@@ -169,7 +170,11 @@ namespace WalletFlow.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("DataCadastro");
+
+                    b.HasIndex("UserId", "DataCadastro");
+
+                    b.HasIndex("UserId", "Id");
 
                     b.ToTable("Transacoes");
                 });

@@ -1,4 +1,6 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using WalletFlow.Domain.Entities;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 
@@ -6,6 +8,15 @@ namespace WalletFlow.Infrastructure.Persistence
 {
     public class WalletDbContext : IdentityDbContext<WalletUser>
     {
+        public const string UtcIsoDateTimeOffsetFormat = "yyyy-MM-ddTHH:mm:ss.fffffffZ";
+
+        private static readonly ValueConverter<DateTimeOffset, string> UtcIsoDateTimeOffsetConverter = new(
+            value => ToUtcIsoString(value),
+            value => DateTimeOffset.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal));
+
+        public static string ToUtcIsoString(DateTimeOffset value) =>
+            value.ToUniversalTime().ToString(UtcIsoDateTimeOffsetFormat, CultureInfo.InvariantCulture);
+
         public WalletDbContext(DbContextOptions<WalletDbContext> options) : base(options)
         {
         }
@@ -18,7 +29,12 @@ namespace WalletFlow.Infrastructure.Persistence
         {
             base.OnModelCreating(builder);
 
-            builder.Entity<Transacao>().HasIndex(transacao => transacao.UserId);
+            builder.Entity<Transacao>()
+                .Property(transacao => transacao.DataCadastro)
+                .HasConversion(UtcIsoDateTimeOffsetConverter);
+            builder.Entity<Transacao>().HasIndex(transacao => new { transacao.UserId, transacao.Id });
+            builder.Entity<Transacao>().HasIndex(transacao => new { transacao.UserId, transacao.DataCadastro });
+            builder.Entity<Transacao>().HasIndex(transacao => transacao.DataCadastro);
             builder.Entity<Transacao>()
                 .HasOne<WalletUser>()
                 .WithMany()

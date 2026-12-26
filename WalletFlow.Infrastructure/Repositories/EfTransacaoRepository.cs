@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -58,15 +57,27 @@ public sealed class EfTransacaoRepository : ITransacaoRepository
 
     public async Task<(IReadOnlyList<Transacao> Items, int TotalCount)> FiltrarAsync(string userId, TipoTransacao? tipo, DateTimeOffset? dataInicio, DateTimeOffset? dataFim, int page, int pageSize, CancellationToken cancellationToken = default)
     {
-        // SQLite persists DateTimeOffset values as text; julianday compares their instants consistently.
-        var inicio = dataInicio?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
-        var fim = dataFim?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
-        var query = context.Transacoes.FromSqlRaw(
-                "SELECT * FROM \"Transacoes\" WHERE (@inicio IS NULL OR julianday(\"DataCadastro\") >= julianday(@inicio)) AND (@fim IS NULL OR julianday(\"DataCadastro\") <= julianday(@fim))",
-                new SqliteParameter("@inicio", (object?)inicio ?? DBNull.Value),
-                new SqliteParameter("@fim", (object?)fim ?? DBNull.Value))
-            .AsNoTracking().Where(t => t.UserId == userId);
-        if (tipo.HasValue) query = query.Where(t => t.Tipo == tipo.Value);
+        var conditions = new List<string> { "\"UserId\" = @userId" };
+        var parameters = new List<object> { new SqliteParameter("@userId", userId) };
+
+        if (tipo.HasValue)
+        {
+            conditions.Add("\"Tipo\" = @tipo");
+            parameters.Add(new SqliteParameter("@tipo", (int)tipo.Value));
+        }
+        if (dataInicio.HasValue)
+        {
+            conditions.Add("\"DataCadastro\" >= @inicio");
+            parameters.Add(new SqliteParameter("@inicio", WalletDbContext.ToUtcIsoString(dataInicio.Value)));
+        }
+        if (dataFim.HasValue)
+        {
+            conditions.Add("\"DataCadastro\" <= @fim");
+            parameters.Add(new SqliteParameter("@fim", WalletDbContext.ToUtcIsoString(dataFim.Value)));
+        }
+
+        var sql = $"SELECT * FROM \"Transacoes\" WHERE {string.Join(" AND ", conditions)}";
+        var query = context.Transacoes.FromSqlRaw(sql, parameters.ToArray()).AsNoTracking();
         var total = await query.CountAsync(cancellationToken);
         var items = await query.OrderByDescending(t => t.Id).Skip((int)((long)(page - 1) * pageSize)).Take(pageSize).ToListAsync(cancellationToken);
         return (items, total);
@@ -84,10 +95,10 @@ public sealed class EfTransacaoRepository : ITransacaoRepository
         DateTimeOffset dataFim,
         CancellationToken cancellationToken = default)
     {
-        var inicio = dataInicio.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
-        var fim = dataFim.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        var inicio = WalletDbContext.ToUtcIsoString(dataInicio);
+        var fim = WalletDbContext.ToUtcIsoString(dataFim);
         return await context.Transacoes.FromSqlRaw(
-                "SELECT * FROM \"Transacoes\" WHERE \"UserId\" = @userId AND julianday(\"DataCadastro\") >= julianday(@inicio) AND julianday(\"DataCadastro\") <= julianday(@fim)",
+                "SELECT * FROM \"Transacoes\" WHERE \"UserId\" = @userId AND \"DataCadastro\" >= @inicio AND \"DataCadastro\" <= @fim",
                 new SqliteParameter("@userId", userId),
                 new SqliteParameter("@inicio", inicio),
                 new SqliteParameter("@fim", fim))

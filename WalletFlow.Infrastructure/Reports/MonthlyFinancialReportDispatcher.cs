@@ -38,9 +38,9 @@ public sealed class MonthlyFinancialReportDispatcher(
         var delivered = deliveredUserIds.ToHashSet(StringComparer.Ordinal);
 
         var transactions = await context.Transacoes.FromSqlRaw(
-                "SELECT * FROM \"Transacoes\" WHERE julianday(\"DataCadastro\") >= julianday({0}) AND julianday(\"DataCadastro\") < julianday({1})",
-                startUtc.ToString("O", CultureInfo.InvariantCulture),
-                endUtc.ToString("O", CultureInfo.InvariantCulture))
+                "SELECT * FROM \"Transacoes\" WHERE \"DataCadastro\" >= {0} AND \"DataCadastro\" < {1}",
+                WalletDbContext.ToUtcIsoString(startUtc),
+                WalletDbContext.ToUtcIsoString(endUtc))
             .AsNoTracking()
             .ToListAsync(cancellationToken);
         var totalsByUser = transactions

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -263,6 +264,87 @@ public sealed class ApiBehaviorTests
         Assert.Equal(1, previa.TotalDuplicados);
         Assert.True(previa.Lancamentos[0].Duplicada);
         Assert.False(previa.Lancamentos[1].Duplicada);
+    }
+
+    [Fact]
+    public async Task MigracaoNormalizaDataCadastroUtcEUsaIndicesCompostosNosPlanosDeConsulta()
+    {
+        await using var connection = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<WalletDbContext>().UseSqlite(connection).Options;
+        await using var context = new WalletDbContext(options);
+
+        // 1. Garante que o snapshot do EF Core esta sincronizado com o modelo
+        Assert.False(context.Database.HasPendingModelChanges());
+
+        // 2. Migra ate a versao anterior, insere datas em formatos legados e aplica a nova migracao
+        var migrator = context.Database.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>();
+        await migrator.MigrateAsync("20261107200000_AlertOnlyWhenMonthlyBudgetReached");
+
+        await context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO \"AspNetUsers\" (\"Id\", \"UserName\", \"AccessFailedCount\", \"EmailConfirmed\", \"LockoutEnabled\", \"PhoneNumberConfirmed\", \"TwoFactorEnabled\") VALUES ('u-mig', 'u-mig', 0, 1, 0, 0, 0);");
+        await context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO \"Transacoes\" (\"Descricao\", \"Valor\", \"Tipo\", \"DataCadastro\", \"UserId\") VALUES ('Legado com offset', '15.00', 0, '2026-10-15 22:30:00-03:00', 'u-mig');");
+        await context.Database.ExecuteSqlRawAsync(
+            "INSERT INTO \"Transacoes\" (\"Descricao\", \"Valor\", \"Tipo\", \"DataCadastro\", \"UserId\") VALUES ('Legado UTC espaco', '20.00', 1, '2026-10-15 10:00:00.1234567+00:00', 'u-mig');");
+
+        await context.Database.MigrateAsync();
+
+        // Verifica que os valores legados foram normalizados para UTC ISO-8601 de largura fixa
+        await using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = "SELECT \"Descricao\", \"DataCadastro\" FROM \"Transacoes\" ORDER BY \"Id\";";
+            await using var reader = await cmd.ExecuteReaderAsync();
+            var rows = new Dictionary<string, string>();
+            while (await reader.ReadAsync())
+                rows[reader.GetString(0)] = reader.GetString(1);
+
+            Assert.Equal("2026-10-16T01:30:00.0000000Z", rows["Legado com offset"]);
+            Assert.Equal("2026-10-15T10:00:00.1230000Z", rows["Legado UTC espaco"]);
+        }
+
+        // 3. Verifica que novas insercoes via EF Core gravam no formato UTC normalizado
+        var repository = new EfTransacaoRepository(context);
+        await repository.AdicionarAsync(new Transacao
+        {
+            UserId = "u-mig",
+            Descricao = "Nova com offset",
+            Valor = 99.90m,
+            Tipo = TipoTransacao.Receita,
+            DataCadastro = new DateTimeOffset(2026, 10, 16, 21, 0, 0, TimeSpan.FromHours(-3))
+        });
+
+        await using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = "SELECT \"DataCadastro\" FROM \"Transacoes\" WHERE \"Descricao\" = 'Nova com offset';";
+            var persisted = (string?)await cmd.ExecuteScalarAsync();
+            Assert.Equal("2026-10-17T00:00:00.0000000Z", persisted);
+        }
+
+        // 4. Comprova via EXPLAIN QUERY PLAN que o SQLite usa os 3 indices (sem full table scan)
+        static async Task<string> ExplainAsync(Microsoft.Data.Sqlite.SqliteConnection conn, string sql)
+        {
+            await using var explainCmd = conn.CreateCommand();
+            explainCmd.CommandText = $"EXPLAIN QUERY PLAN {sql}";
+            var lines = new List<string>();
+            await using var r = await explainCmd.ExecuteReaderAsync();
+            while (await r.ReadAsync())
+                lines.Add(r.GetString(3));
+            return string.Join(" | ", lines);
+        }
+
+        var planUserDate = await ExplainAsync(connection,
+            "SELECT * FROM \"Transacoes\" WHERE \"UserId\" = 'u-mig' AND \"DataCadastro\" >= '2026-10-15T00:00:00.0000000Z' AND \"DataCadastro\" <= '2026-10-17T00:00:00.0000000Z'");
+        Assert.Contains("IX_Transacoes_UserId_DataCadastro", planUserDate);
+
+        var planGlobalDate = await ExplainAsync(connection,
+            "SELECT * FROM \"Transacoes\" WHERE \"DataCadastro\" >= '2026-10-01T00:00:00.0000000Z' AND \"DataCadastro\" < '2026-11-01T00:00:00.0000000Z'");
+        Assert.Contains("IX_Transacoes_DataCadastro", planGlobalDate);
+
+        var planUserOrderById = await ExplainAsync(connection,
+            "SELECT * FROM \"Transacoes\" WHERE \"UserId\" = 'u-mig' ORDER BY \"Id\" DESC LIMIT 50");
+        Assert.Contains("IX_Transacoes_UserId_Id", planUserOrderById);
+        Assert.DoesNotContain("USE TEMP B-TREE", planUserOrderById);
     }
 
     private sealed class SpyTransacaoRepository : ITransacaoRepository
