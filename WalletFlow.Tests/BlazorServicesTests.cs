@@ -1,11 +1,19 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Net;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.JSInterop;
+using QuestPDF.Infrastructure;
+using WalletFlow.Application.DTOs;
+using WalletFlow.Blazor.Components.Layout;
 using WalletFlow.Blazor.DTOs;
 using WalletFlow.Blazor.Services;
+using WalletFlow.Infrastructure.Persistence;
 using Xunit;
 
 namespace WalletFlow.Tests;
@@ -85,7 +93,7 @@ public sealed class BlazorServicesTests
     [Fact]
     public void DashboardChartCalculatorCalculaSeriesFatiaEAgrupamentoDeHover()
     {
-        var meses = new List<PontoEvolucaoFinanceiraDto>
+        var meses = new List<WalletFlow.Blazor.DTOs.PontoEvolucaoFinanceiraDto>
         {
             new(new DateOnly(2026, 9, 1), 1000m, 1000m, 0m),
             new(new DateOnly(2026, 10, 1), 3000m, 1500m, 1500m)
@@ -104,9 +112,107 @@ public sealed class BlazorServicesTests
         Assert.Contains(gruposSetembro, g => g.Marcadores.Count == 2);
     }
 
+    [Fact]
+    public void ExtratoPdfGeneratorGeraPdfValidoComLancamentosEVazio()
+    {
+        QuestPDF.Settings.License = LicenseType.Community;
+        var titular = new WalletUser
+        {
+            NomeCompleto = "Maria Teste",
+            Email = "maria@walletflow.test",
+            PhoneNumber = "(21) 99999-0000",
+            Cpf = "52998224725",
+            EnderecoLogradouro = "Rua Exemplo",
+            EnderecoNumero = "42",
+            EnderecoBairro = "Centro",
+            EnderecoCidade = "Rio de Janeiro",
+            EnderecoEstado = "RJ",
+            EnderecoCep = "20040002"
+        };
+        var transacoes = new List<WalletFlow.Blazor.DTOs.TransacaoRespostaDto>
+        {
+            new() { Id = 1, Descricao = "Salário", Valor = 3000m, TipoFormatado = "Receita", DataCadastro = new DateTimeOffset(2026, 10, 5, 12, 0, 0, TimeSpan.Zero) },
+            new() { Id = 2, Descricao = "Aluguel", Valor = 1200m, TipoFormatado = "Despesa", DataCadastro = new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero) }
+        };
+
+        var pdf = ExtratoPdfGenerator.Gerar(transacoes, titular, "Outubro/2026", "Todos", d => d);
+        var pdfVazio = ExtratoPdfGenerator.Gerar([], titular, "Outubro/2026", "Todos", d => d);
+
+        Assert.True(pdf.Length > 500);
+        Assert.Equal("%PDF-", Encoding.ASCII.GetString(pdf, 0, 5));
+        Assert.Equal("%PDF-", Encoding.ASCII.GetString(pdfVazio, 0, 5));
+    }
+
+    [Fact]
+    public async Task BudgetAlertNotifierEngoleFalhasDeSignalREJsSemQuebrarOperacao()
+    {
+        var notifier = new BudgetAlertNotifier(
+            new FailingHubContext(),
+            new FailingJsRuntime(),
+            NullLogger<BudgetAlertNotifier>.Instance);
+
+        await notifier.NotifyTransactionsUpdatedAsync("user-1");
+        await notifier.NotifyBudgetAlertAsync("user-1", new AlertaOrcamentoDto(2026, 10, 100m, 120m, 120m));
+    }
+
+    [Fact]
+    public async Task IdempotentGetRetryHandlerRetentaGetTransitorioENaoRetentaPost()
+    {
+        var getAttempts = 0;
+        using var getInvoker = new HttpMessageInvoker(new IdempotentGetRetryHandler(NullLogger<IdempotentGetRetryHandler>.Instance)
+        {
+            InnerHandler = new StubHttpHandler(_ =>
+            {
+                getAttempts++;
+                return getAttempts < 3
+                    ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                    : new HttpResponseMessage(HttpStatusCode.OK);
+            })
+        });
+
+        using var getResp = await getInvoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, "http://localhost/api/Transacao"), CancellationToken.None);
+        Assert.Equal(HttpStatusCode.OK, getResp.StatusCode);
+        Assert.Equal(3, getAttempts);
+
+        var postAttempts = 0;
+        using var postInvoker = new HttpMessageInvoker(new IdempotentGetRetryHandler(NullLogger<IdempotentGetRetryHandler>.Instance)
+        {
+            InnerHandler = new StubHttpHandler(_ =>
+            {
+                postAttempts++;
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            })
+        });
+
+        using var postResp = await postInvoker.SendAsync(new HttpRequestMessage(HttpMethod.Post, "http://localhost/api/Transacao"), CancellationToken.None);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, postResp.StatusCode);
+        Assert.Equal(1, postAttempts);
+    }
+
     private sealed class StubAuthStateProvider(ClaimsPrincipal user) : AuthenticationStateProvider
     {
         public override Task<AuthenticationState> GetAuthenticationStateAsync() =>
             Task.FromResult(new AuthenticationState(user));
+    }
+
+    private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(responder(request));
+    }
+
+    private sealed class FailingHubContext : IHubContext<BudgetAlertsHub>
+    {
+        public IHubClients Clients => throw new InvalidOperationException("SignalR indisponível");
+        public IGroupManager Groups => throw new InvalidOperationException("SignalR indisponível");
+    }
+
+    private sealed class FailingJsRuntime : IJSRuntime
+    {
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
+            throw new JSDisconnectedException("Circuito desconectado");
+
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+            throw new JSDisconnectedException("Circuito desconectado");
     }
 }

@@ -17,11 +17,13 @@ public sealed class WalletFlowApiFactory : WebApplicationFactory<Program>
     private readonly string _temporaryDirectory = Path.Combine(
         Path.GetTempPath(), "WalletFlow.IntegrationTests", Guid.NewGuid().ToString("N"));
     private readonly InMemoryEmailSender _emailSender = new();
+    private readonly int? _permitLimit;
 
     public IReadOnlyCollection<SentEmailMessage> SentEmails => _emailSender.Messages;
 
-    public WalletFlowApiFactory()
+    public WalletFlowApiFactory(int? permitLimit = null)
     {
+        _permitLimit = permitLimit;
         Directory.CreateDirectory(_temporaryDirectory);
     }
 
@@ -31,7 +33,7 @@ public sealed class WalletFlowApiFactory : WebApplicationFactory<Program>
         builder.UseContentRoot(FindApiContentRoot());
         builder.ConfigureAppConfiguration((_, configuration) =>
         {
-            configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            var settings = new Dictionary<string, string?>
             {
                 ["ConnectionStrings:DefaultConnection"] =
                     $"Data Source={Path.Combine(_temporaryDirectory, "WalletFlow.IntegrationTests.db")}",
@@ -39,7 +41,10 @@ public sealed class WalletFlowApiFactory : WebApplicationFactory<Program>
                 ["Authentication:Jwt:SigningKey"] = "integration-test-jwt-signing-key-32-bytes-minimum",
                 ["Authentication:Jwt:Issuer"] = "WalletFlow",
                 ["Authentication:Jwt:Audience"] = "WalletFlow.Api"
-            });
+            };
+            if (_permitLimit.HasValue)
+                settings["RateLimiting:PermitLimit"] = _permitLimit.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            configuration.AddInMemoryCollection(settings);
         });
 
         // Pin the context to this factory's private file database. The app config

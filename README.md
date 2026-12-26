@@ -308,10 +308,14 @@ As imagens abaixo foram capturadas na interface Swagger local, com a aplicação
 
 ## Testes
 
-Os testes xUnit cobrem regras unitárias, comportamento da API e integração ponta a ponta entre endpoints e persistência. A suíte unitária verifica importação OFX/CSV, valores e datas, classificação por sinal, erros por linha e detecção de duplicatas no mesmo arquivo. A suíte de integração usa `WebApplicationFactory` e um banco SQLite temporário isolado, sem acessar o banco de desenvolvimento, para verificar duplicatas contra o histórico e entre contas, confirmação sem relançar duplicatas, autenticação/autorização, isolamento de orçamento, validação do período e do limite e registro de alerta ao atingir o limite mensal.
+A solução possui três camadas automatizadas com xUnit e coleta de cobertura via Coverlet:
+
+- **Unitários (`WalletFlow.Tests`):** regras financeiras, importação OFX/CSV com deduplicação por janela de datas, streaming mensal, geração de PDF (QuestPDF), `JwtUserTokenFactory`, `BudgetAlertNotifier`, `IdempotentGetRetryHandler`, `CorrelationIdMiddleware`, migrações EF Core com validação `EXPLAIN QUERY PLAN`, `PRAGMA busy_timeout`, backup/restore SQLite WAL criptografado e idempotência/retry do relatório mensal.
+- **Integração (`WalletFlow.IntegrationTests`):** `WebApplicationFactory` com SQLite isolado cobrindo CRUD, isolamento entre usuários, autenticação dupla (API Key + JWT), importação conciliada, alertas únicos de orçamento, probes `/health/live` e `/health/ready` com `X-Correlation-ID`, limite de upload (> 5 MB) e Rate Limiting (`HTTP 429`).
+- **Navegador E2E (`WalletFlow.BrowserTests`):** Playwright contra API e Blazor reais cobrindo responsividade, telas de Identity e o fluxo autenticado completo (cadastro → login → nova transação → extrato → painel → orçamento).
 
 ```bash
-dotnet test WalletFlow.WebApi.slnx
+dotnet test WalletFlow.WebApi.slnx --collect:"XPlat Code Coverage"
 ```
 
 ## Implantação com Docker
@@ -364,7 +368,7 @@ docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --build
 | `walletflow-blazor` | Apenas rede interna (`8080`) | `127.0.0.1:5087` → [http://localhost:5087](http://localhost:5087) |
 | `walletflow-api` | Apenas rede interna (`8080`), Swagger desligado | `127.0.0.1:5250` → [http://localhost:5250/swagger](http://localhost:5250/swagger) |
 
-O banco e as chaves de Data Protection ficam no volume Docker `walletflow-data`; os backups periódicos são criptografados e mantidos conforme `BACKUP_RETENTION_DAYS`. Preserve as chaves de criptografia e mantenha cópias de backup acessíveis antes de atualizar. O pipeline `.github/workflows/ci.yml` valida restauração, auditoria de dependências, compilação, testes e configuração do Compose; a validação de configuração não substitui um teste de build e implantação no servidor de destino.
+O banco e as chaves de Data Protection (API e Blazor) ficam no volume Docker `walletflow-data`; os backups periódicos são criptografados e mantidos conforme `BACKUP_RETENTION_DAYS`. Em produção, API e Blazor emitem logs estruturados em JSON com propagação de `X-Correlation-ID`, expõem `/health/live`, `/health/ready` e `/health`, e o Caddy aplica `HSTS`, `Permissions-Policy` e `Content-Security-Policy`. Consulte [docs/RUNBOOK.md](docs/RUNBOOK.md) para procedimentos de restauração, rotação de segredos e recuperação de relatórios mensais. O pipeline `.github/workflows/ci.yml` valida restauração, auditoria de vulnerabilidades NuGet, build `Release` com `-warnaserror`, testes com gate de cobertura no núcleo, validação do Compose (produção e demo), builds dos três Dockerfiles e testes E2E no Playwright.
 
 ## Relatórios mensais por e-mail
 
