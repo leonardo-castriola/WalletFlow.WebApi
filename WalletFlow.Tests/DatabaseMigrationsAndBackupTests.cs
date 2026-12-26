@@ -264,4 +264,75 @@ public sealed class DatabaseMigrationsAndBackupTests
         Assert.Contains("IX_OrcamentosMensais_UserId_Ano_Mes", ddl);
         Assert.Contains("IX_MonthlyReportDeliveries_UserId_Year_Month", ddl);
     }
+
+    [Fact]
+    public async Task DemoDataSeederCriaUsuarioETransacoesDeJaneiroAteHojeSemDuplicar()
+    {
+        await using var connection = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<WalletDbContext>().UseSqlite(connection).Options;
+        await using var context = new WalletDbContext(options);
+        await context.Database.MigrateAsync();
+
+        var fuso = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+        var agoraAgosto = new DateTimeOffset(2026, 8, 14, 15, 0, 0, TimeSpan.Zero);
+
+        var inseridasPrimeiraVez = await DemoDataSeeder.SeedAsync(
+            context,
+            DemoDataSeeder.DefaultEmail,
+            DemoDataSeeder.DefaultPassword,
+            agoraAgosto,
+            fuso);
+
+        Assert.InRange(inseridasPrimeiraVez, 80, 96);
+
+        var usuario = await context.Users.SingleAsync(u => u.Email == DemoDataSeeder.DefaultEmail);
+        Assert.True(usuario.EmailConfirmed);
+        Assert.False(string.IsNullOrWhiteSpace(usuario.NomeCompleto));
+        Assert.Equal("52998224725", usuario.Cpf);
+        var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<WalletUser>();
+        Assert.Equal(
+            Microsoft.AspNetCore.Identity.PasswordVerificationResult.Success,
+            hasher.VerifyHashedPassword(usuario, usuario.PasswordHash!, DemoDataSeeder.DefaultPassword));
+
+        var transacoes = await context.Transacoes.AsNoTracking()
+            .Where(t => t.UserId == usuario.Id)
+            .ToListAsync();
+        Assert.Equal(inseridasPrimeiraVez, transacoes.Count);
+        Assert.All(transacoes, t => Assert.True(t.DataCadastro <= agoraAgosto));
+
+        var porMes = transacoes
+            .GroupBy(t => TimeZoneInfo.ConvertTime(t.DataCadastro, fuso).Month)
+            .ToDictionary(g => g.Key, g => g.ToList());
+        Assert.Equal(8, porMes.Count);
+        for (var mes = 1; mes <= 8; mes++)
+        {
+            Assert.True(porMes.TryGetValue(mes, out var lista));
+            Assert.InRange(lista.Count, 10, 12);
+            Assert.Contains(lista, t => t.Tipo == TipoTransacao.Receita);
+            Assert.Contains(lista, t => t.Tipo == TipoTransacao.Despesa);
+        }
+
+        var orcamento = await context.OrcamentosMensais.SingleAsync(o => o.UserId == usuario.Id && o.Ano == 2026 && o.Mes == 8);
+        Assert.Equal(6000m, orcamento.Limite);
+
+        // Idempotência: segunda execução no mesmo mês não duplica nada
+        var inseridasSegundaVez = await DemoDataSeeder.SeedAsync(
+            context,
+            DemoDataSeeder.DefaultEmail,
+            DemoDataSeeder.DefaultPassword,
+            agoraAgosto,
+            fuso);
+        Assert.Equal(0, inseridasSegundaVez);
+
+        // Virada de mês: popula apenas o mês novo (setembro)
+        var agoraSetembro = new DateTimeOffset(2026, 9, 5, 14, 0, 0, TimeSpan.Zero);
+        var inseridasSetembro = await DemoDataSeeder.SeedAsync(
+            context,
+            DemoDataSeeder.DefaultEmail,
+            DemoDataSeeder.DefaultPassword,
+            agoraSetembro,
+            fuso);
+        Assert.InRange(inseridasSetembro, 10, 12);
+    }
 }

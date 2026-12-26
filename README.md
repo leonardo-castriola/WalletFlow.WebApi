@@ -15,6 +15,7 @@
 ## Demonstração ao vivo
 
 - **Aplicação online:** <https://walletflow-36zx.onrender.com/>
+- **Conta de demonstração:** `demo@walletflow.app` / `WalletFlow#Demo2026!` (dados fictícios de janeiro até a data atual; botão **Preencher** disponível no login).
 - **Hospedagem:** Render (container Docker) + **Neon Postgres** (dados persistentes).
 - No plano gratuito do Render, a primeira abertura após 15 minutos de inatividade pode levar ~30–50 segundos; o selo no login muda automaticamente de **"Acordando serviços..."** para **"Sistema Pronto"** assim que API e banco estiverem disponíveis.
 - Guia de deploy em [docs/DEPLOY_RENDER_NEON.md](docs/DEPLOY_RENDER_NEON.md).

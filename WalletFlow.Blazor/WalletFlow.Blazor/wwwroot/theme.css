@@ -373,6 +373,12 @@ html[data-theme="dark"] .identity-password-toggle:hover { background: #263246; c
 
 html[data-theme="dark"] .identity-notice,
 html[data-theme="dark"] .login-placeholder-message { background: #1b3150; color: #b9d2ff; }
+html[data-theme="dark"] .login-demo-box { background: #132032; border-color: #2c415d; }
+html[data-theme="dark"] .login-demo-title { color: #cbd5e1; }
+html[data-theme="dark"] .login-demo-fill { background: #1d3454; border-color: #365682; color: #93c5fd; }
+html[data-theme="dark"] .login-demo-fill:hover { background: #26436a; border-color: #60a5fa; }
+html[data-theme="dark"] .login-demo-credentials { color: #94a3b8; }
+html[data-theme="dark"] .login-demo-credentials code { background: #0f172a; color: #e2e8f0; }
 html[data-theme="dark"] .identity-error,
 html[data-theme="dark"] .login-error { background: #3a2428; border-color: #69383d; color: #ffaaa5; }
 

@@ -12,6 +12,7 @@ using WalletFlow.Application.Abstractions;
 using WalletFlow.Application.Services;
 using WalletFlow.Infrastructure;
 using WalletFlow.Infrastructure.Observability;
+using WalletFlow.Infrastructure.Persistence;
 using WalletFlow.Api.Background;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -108,6 +109,7 @@ if (string.IsNullOrWhiteSpace(jwtSigningKey) || Encoding.UTF8.GetByteCount(jwtSi
 }
 
 await app.Services.ApplyWalletFlowMigrationsAsync();
+await app.Services.SeedWalletFlowDemoDataAsync();
 
 // 3. PIPELINE DE REQUISIÇÕES
 app.UseForwardedHeaders();

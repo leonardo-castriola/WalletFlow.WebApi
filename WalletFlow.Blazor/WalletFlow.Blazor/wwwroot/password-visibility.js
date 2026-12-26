@@ -1,4 +1,19 @@
 document.addEventListener("click", (event) => {
+    const demoFill = event.target.closest("[data-demo-fill]");
+    if (demoFill) {
+        const emailInput = document.getElementById("login-email");
+        const passwordInput = document.getElementById("login-password");
+        if (emailInput instanceof HTMLInputElement) {
+            emailInput.value = demoFill.getAttribute("data-demo-email") ?? "";
+            emailInput.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        if (passwordInput instanceof HTMLInputElement) {
+            passwordInput.value = demoFill.getAttribute("data-demo-password") ?? "";
+            passwordInput.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        return;
+    }
+
     const toggle = event.target.closest("[data-password-toggle]");
     if (!toggle) return;
 

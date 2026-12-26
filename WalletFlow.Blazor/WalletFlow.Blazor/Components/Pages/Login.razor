@@ -7,6 +7,7 @@
 @inject SignInManager<WalletUser> SignInManager
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject NavigationManager Navigation
+@inject IConfiguration Configuration
 
 <PageTitle>Entrar | WalletFlow</PageTitle>
 
@@ -66,6 +67,26 @@
             <button class="login-submit" type="submit">Entrar</button>
         </EditForm>
 
+        @if (_demoEnabled)
+        {
+            <div class="login-demo-box" data-demo-box>
+                <div class="login-demo-header">
+                    <span class="login-demo-title">Conta de demonstração</span>
+                    <button type="button"
+                            class="login-demo-fill"
+                            data-demo-fill
+                            data-demo-email="@_demoEmail"
+                            data-demo-password="@_demoPassword">
+                        Preencher
+                    </button>
+                </div>
+                <p class="login-demo-credentials">
+                    <span><strong>E-mail:</strong> <code>@_demoEmail</code></span>
+                    <span><strong>Senha:</strong> <code>@_demoPassword</code></span>
+                </p>
+            </div>
+        }
+
         <p class="login-signup">
             Ainda não tem uma conta? <a href="criar-conta">Criar uma conta</a>
         </p>
@@ -82,10 +103,22 @@
     [SupplyParameterFromForm(FormName = "login")]
     private LoginModel? _model { get; set; }
     private string? _message;
+    private bool _demoEnabled;
+    private string _demoEmail = DemoDataSeeder.DefaultEmail;
+    private string _demoPassword = DemoDataSeeder.DefaultPassword;
 
     protected override async Task OnInitializedAsync()
     {
         _model ??= new();
+        _demoEnabled = Configuration.GetValue("DemoSeed:Enabled", false);
+        if (_demoEnabled)
+        {
+            var configuredEmail = Configuration["DemoSeed:Email"];
+            var configuredPassword = Configuration["DemoSeed:Password"];
+            _demoEmail = string.IsNullOrWhiteSpace(configuredEmail) ? DemoDataSeeder.DefaultEmail : configuredEmail.Trim();
+            _demoPassword = string.IsNullOrWhiteSpace(configuredPassword) ? DemoDataSeeder.DefaultPassword : configuredPassword;
+        }
+
         var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
         if (state.User.Identity?.IsAuthenticated == true)
             Navigation.NavigateTo("/inicio", forceLoad: true);

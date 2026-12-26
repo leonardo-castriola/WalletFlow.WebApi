@@ -50,6 +50,7 @@ export Reports__Monthly__TimeZoneId="${Reports__Monthly__TimeZoneId:-America/Sao
 if [ -n "${RENDER:-}" ]; then
     export Hosting__TrustProxyHeaders="${Hosting__TrustProxyHeaders:-true}"
     export DOTNET_GCHeapHardLimit="${DOTNET_GCHeapHardLimit:-0xB400000}"
+    export DemoSeed__Enabled="${DemoSeed__Enabled:-true}"
 fi
 
 API_PORT="${API_PORT:-5250}"
